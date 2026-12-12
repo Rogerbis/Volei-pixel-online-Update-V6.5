@@ -1,0 +1,4051 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Vôlei Pixel: Online</title>
+<meta name="description" content="Vôlei Pixel é um jogo de vôlei de praia em pixel art para um jogador contra a máquina. Você move o jogador, saca, levanta, bloqueia, corta, mergulha e dá toques voadores, e pode colocar seu nome acima do personagem; há um modo 2v2 com IA colega (defensora, suporte ou ofensiva) e dupla inimiga, e há quatro dificuldades (fácil, médio, difícil e hardcore), partidas de 1 a 3 sets de 7 pontos e campo normal ou 1,5x com câmera que segue o jogador e zonas de fora. Funciona em celular com joystick e botões na tela, e gira sozinho para paisagem. Lembra jogos clássicos de vôlei de arcade.">
+<style>
+/* ===== Aba Esquerda de Poderes ===== */
+.left-tab {
+  position:absolute; top: 50px; left:0; bottom: 50px; width:300px; z-index: 150; pointer-events:auto; /* Coloque z-index: 50 */
+  transform:translateX(-100%); transition:transform .28s ease;
+}
+.left-tab.open { transform:translateX(0); }
+.tab-arrow-left {
+  position:absolute; top:8px; left:100%; display:flex; align-items:center; gap:5px;
+  padding:8px 11px 8px 9px; background:#ffcc00; color:#000; border:2px solid #fff; border-left:none;
+  border-radius:0 8px 8px 0; font-family:inherit; font-size:12px; font-weight:bold; letter-spacing:1px; cursor:pointer;
+}
+.left-panel {
+  height:100%; background:#0c1030; border-right:3px solid #ffcc00; padding:6px 10px;
+  display:flex; flex-direction:column; justify-content:flex-start; gap:5px; text-align:left; color:#fff;
+  overflow-y:auto; overflow-x:hidden;
+}
+.left-panel { touch-action:none; cursor:grab; scrollbar-width:thin; }
+.left-panel .options { flex-wrap:nowrap; }
+.left-panel .opt { flex:1; padding:4px 6px; font-size:11px; text-align:center; white-space:nowrap; }
+.power-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px; flex-shrink:0; }
+.power-card {
+  padding:3px 4px; border-radius:5px; border:2px solid #555; background:#1a1a2a;
+  font-size:8px; line-height:1.2; text-align:center; cursor:pointer; display:flex; flex-direction:column; justify-content:center; min-height:34px; flex-shrink:0;
+}
+.power-card.selected { border-color:#fff; box-shadow:0 0 5px rgba(255,255,255,0.8); }
+.power-card[data-rar="comum"] { border-color:#3b82f6; }
+.power-card[data-rar="comum"].selected { background:#1e3a8a; }
+.power-card[data-rar="raro"] { border-color:#2ecc71; }
+.power-card[data-rar="raro"].selected { background:#145a32; }
+.power-card[data-rar="mitico"] { border-color:#ff4d4d; }
+.power-card[data-rar="mitico"].selected { background:#641e16; }
+.power-card[data-rar="lendario"] { border-color:#ffcc00; }
+.power-card[data-rar="lendario"].selected { background:#6b5300; }
+
+/* ===== Botão Y (Poder Ativo) ===== */
+.btn-y { bottom:160px; left:80px; background:rgba(255,100,0,0.28); border-color:rgba(255,100,0,0.75); overflow:hidden; }
+.btn-y .progress {
+  position:absolute; bottom:0; left:0; width:100%; height:0%;
+  background:rgba(255,255,255,0.5); pointer-events:none; transition:height 0.1s;
+}
+.btn-y.ready { animation: pulse 1s infinite alternate; border-color:#fff; }
+@keyframes pulse { from { box-shadow:0 0 5px #fff; } to { box-shadow:0 0 15px #fff; } }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; overflow:hidden; background:#000; color-scheme:dark;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+    font-family:'Courier New', monospace;
+  }
+  /* Palco: em retrato é girado 90° para sempre jogar em paisagem */
+  #stage {
+    position:fixed; top:0; left:0; width:100vw; height:100vh;
+    transform-origin:0 0; background:#000; overflow:hidden;
+  }
+  #game {
+    display:block; width:100%; height:100%; object-fit:contain;
+    image-rendering:pixelated; image-rendering:crisp-edges;
+    position:absolute; top:0; left:0;
+  }
+  .ui { position:absolute; inset:0; pointer-events:none; z-index:10; }
+
+  .menu {
+    position:absolute; inset:0; background:rgba(8,10,25,0.94);
+    display:flex; flex-direction:column; justify-content:center;
+    align-items:center; gap:10px; pointer-events:auto; color:#fff; padding:12px;
+  }
+  .menu.hidden { display:none; }
+  .menu h1 {
+    font-size:clamp(22px,7vh,46px); color:#ffcc00;
+    text-shadow:3px 3px 0 #a05000, 6px 6px 0 #000; letter-spacing:3px;
+    text-align:center; line-height:1.1;
+  }
+  .menu-row { display:flex; gap:24px; flex-wrap:wrap; justify-content:center; }
+  .menu-section { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .menu-label { font-size:11px; color:#888; letter-spacing:2px; text-transform:uppercase; }
+  .options { display:flex; gap:6px; }
+  .opt {
+    padding:7px 11px; background:#2a2a4a; color:#fff;
+    border:2px solid #555; border-radius:6px; font-size:13px;
+    font-family:inherit; font-weight:bold; cursor:pointer; letter-spacing:1px;
+  }
+  .opt.selected { background:#ffcc00; color:#000; border-color:#fff; }
+  .play-btn {
+    padding:12px 40px; background:#e94560; color:#fff;
+    border:3px solid #fff; border-radius:8px; font-size:20px;
+    font-family:inherit; font-weight:bold; letter-spacing:2px;
+    cursor:pointer; margin-top:8px; box-shadow:0 4px 0 #8a2030;
+  }
+  .play-btn:active { transform:translateY(2px); box-shadow:0 2px 0 #8a2030; }
+  .play-row { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:8px; }
+  .glow-btn {
+    width:74px; height:44px; padding:3px 4px; display:flex; align-items:center; justify-content:center;
+    text-align:center; line-height:1.15; white-space:normal;
+    background:#2a2a4a; color:#ffcc00; border:2px solid #ffcc00; border-radius:4px;
+    font-family:inherit; font-size:8px; font-weight:bold; letter-spacing:0.3px; cursor:pointer;
+  }
+  .glow-btn:active { background:#ffcc00; color:#000; }
+
+  .hud {
+    position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    display:none; gap:16px; align-items:center; padding:6px 18px;
+    background:rgba(0,0,0,0.65); border-radius:8px; color:#fff;
+    font-size:clamp(14px,3vw,20px); font-weight:bold; letter-spacing:2px;
+    border:2px solid rgba(255,255,255,0.2); white-space:nowrap;
+  }
+  .hud.active { display:flex; }
+  .hud .p { color:#e94560; }
+  .hud .a { color:#00b894; }
+  .hud .sep { opacity:0.5; }
+  .hud .sets { font-size:0.65em; opacity:0.85; margin-left:8px; }
+
+  .controls { position:absolute; inset:0; display:none; pointer-events:none; }
+  .controls.active { display:block; }
+  .joystick-zone {
+    position:absolute; left:0; bottom:0; width:55%; height:55%;
+    pointer-events:auto; touch-action:none;
+  }
+  .joystick-base {
+    position:absolute; width:120px; height:120px; border-radius:50%;
+    background:rgba(255,255,255,0.08); border:3px solid rgba(255,255,255,0.35);
+    transform:translate(-50%,-50%); display:none; pointer-events:none;
+  }
+  .joystick-knob {
+    position:absolute; width:52px; height:52px; border-radius:50%;
+    background:rgba(255,255,255,0.45); border:2px solid rgba(255,255,255,0.8);
+    transform:translate(-50%,-50%); display:none; pointer-events:none;
+  }
+  .action-buttons {
+    position:absolute; right:16px; bottom:16px;
+    width:160px; height:160px; pointer-events:none;
+  }
+  .btn {
+    position:absolute; width:70px; height:70px; border-radius:50%;
+    border:3px solid rgba(255,255,255,0.6);
+    background:rgba(255,255,255,0.12); color:#fff;
+    font-size:22px; font-family:inherit; font-weight:bold;
+    pointer-events:auto; touch-action:none;
+    display:flex; justify-content:center; align-items:center;
+    text-shadow:1px 1px 0 #000; user-select:none; transition:transform 0.05s;
+  }
+  .btn.active { background:rgba(255,255,255,0.4); transform:scale(0.93); }
+  .btn-a { bottom:80px; left:0; background:rgba(233,69,96,0.28); border-color:rgba(233,69,96,0.75); }
+  .btn-jump { bottom:0; left:0; background:rgba(255,204,0,0.28); border-color:rgba(255,204,0,0.75); }
+  .btn-b { bottom:0; left:80px; background:rgba(0,184,148,0.28); border-color:rgba(0,184,148,0.75); }
+  .btn-c { bottom:80px; left:80px; background:rgba(162,110,255,0.28); border-color:rgba(162,110,255,0.8); }
+  .btn .sub { position:absolute; bottom:3px; font-size:8px; font-weight:normal; letter-spacing:0.3px; }
+
+  /* canto superior esquerdo: manual / canto inferior esquerdo: nome */
+  .corner-btn {
+    position:absolute; top:8px; left:8px; padding:7px 12px;
+    background:#2a2a4a; color:#ffcc00; border:2px solid #ffcc00; border-radius:6px;
+    font-family:inherit; font-size:12px; font-weight:bold; letter-spacing:1px; cursor:pointer;
+  }
+  .corner-btn:active { background:#ffcc00; color:#000; }
+  .name-box { position:absolute; bottom:8px; left:8px; display:flex; flex-direction:column; gap:4px; }
+  .name-box input {
+    width:130px; padding:7px 10px; background:#14173a; color:#fff;
+    border:2px solid #555; border-radius:6px; font-family:inherit; font-size:16px;
+    font-weight:bold; letter-spacing:1px; outline:none; user-select:text; -webkit-user-select:text;
+  }
+  .name-box input:focus { border-color:#ffcc00; }
+  .manual {
+    position:absolute; inset:8px 6%; z-index:5; display:none; flex-direction:column; gap:8px;
+    background:#0c1030; border:3px solid #ffcc00; border-radius:10px; padding:10px 14px;
+    text-align:left; color:#fff;
+  }
+  .manual.open { display:flex; }
+  .manual-head { display:flex; justify-content:space-between; align-items:center; color:#ffcc00; font-weight:bold; letter-spacing:2px; font-size:14px; }
+  .manual-body { flex:1; font-size:11.5px; line-height:1.4; overflow:hidden; }
+  .manual-body li { margin:0 0 6px 16px; }
+  .manual-body b { color:#ffcc00; }
+  .manual-body .k { color:#9ad; }
+  .manual-nav { display:flex; justify-content:space-between; align-items:center; color:#aaa; font-size:12px; }
+  .manual .opt { padding:5px 14px; }
+  /* aba lateral 2v2 */
+  .side-tab {
+    position:absolute; top:0; right:0; bottom:0; width:300px; z-index:6;
+    transform:translateX(100%); transition:transform .28s ease;
+  }
+  .side-tab.open { transform:translateX(0); }
+  .tab-arrow {
+    position:absolute; top:8px; right:100%; display:flex; align-items:center; gap:5px;
+    padding:8px 9px 8px 11px; background:#ffcc00; color:#000; border:2px solid #fff; border-right:none;
+    border-radius:8px 0 0 8px; font-family:inherit; font-size:12px; font-weight:bold; letter-spacing:1px; cursor:pointer;
+  }
+  .tab-panel {
+    height:100%; background:#0c1030; border-left:3px solid #ffcc00; padding:8px 12px;
+    display:flex; flex-direction:column; justify-content:center; gap:7px; text-align:left; color:#fff;
+  }
+  .tab-title { font-size:13px; font-weight:bold; color:#ffcc00; letter-spacing:2px; }
+  .tab-panel .menu-label { font-size:9px; letter-spacing:1px; margin-bottom:3px; }
+  .tab-panel .options { gap:4px; flex-wrap:wrap; }
+  .tab-panel .opt { padding:5px 7px; font-size:10.5px; letter-spacing:0; }
+  .tab-panel .opt[data-pers="def"] { border-color:#3b82f6; }
+  .tab-panel .opt[data-pers="def"].selected { background:#3b82f6; color:#fff; }
+  .tab-panel .opt[data-pers="off"] { border-color:#ff4d4d; }
+  .tab-panel .opt[data-pers="off"].selected { background:#ff4d4d; color:#fff; }
+  .tab-panel .opt[data-pers="sup"] { border-color:#2ecc71; }
+  .tab-panel .opt[data-pers="sup"].selected { background:#2ecc71; color:#000; }
+  .tab-start { align-self:center; margin-top:2px; padding:8px 30px; font-size:16px; }
+  /* aba MODOS ESPECIAIS (canto inferior direito) */
+  .modes-tab {
+    position:absolute; right:0; bottom:0; width:240px; z-index:6;
+    transform:translateX(100%); transition:transform .28s ease;
+  }
+  .modes-tab.open { transform:translateX(0); }
+  .modes-arrow {
+    position:absolute; bottom:8px; right:100%; display:flex; align-items:center; gap:5px;
+    padding:8px 9px 8px 11px; background:#ffcc00; color:#000; border:2px solid #fff; border-right:none;
+    border-radius:8px 0 0 8px; font-family:inherit; font-size:12px; font-weight:bold; letter-spacing:1px; cursor:pointer;
+  }
+  .modes-panel {
+    background:#0c1030; border-left:3px solid #ffcc00; padding:10px 12px;
+    display:flex; flex-direction:column; gap:8px; text-align:left; color:#fff;
+  }
+  .modes-panel .options { flex-direction:column; gap:5px; }
+  .modes-panel .opt { text-align:left; padding:6px 9px; font-size:11px; letter-spacing:0; }
+  .gameover {
+    position:absolute; inset:0; background:rgba(8,10,25,0.94);
+    display:none; flex-direction:column; justify-content:center;
+    align-items:center; gap:14px; pointer-events:auto; color:#fff; padding:12px;
+  }
+  .gameover.active { display:flex; }
+  .gameover h2 {
+    font-size:clamp(26px,10vh,52px); color:#ffcc00;
+    text-shadow:3px 3px 0 #a05000, 6px 6px 0 #000; text-align:center;
+  }
+  .gameover p { font-size:16px; color:#ccc; letter-spacing:2px; }
+
+  /* ===== Seletor de quadra e tempo (novo) ===== */
+  .bg-selector {
+    display: flex; gap: 14px; align-items: center; justify-content: center;
+    flex-wrap: wrap; margin: 4px 0 10px;
+  }
+  .bg-section {
+    display: flex; gap: 6px; align-items: center;
+    background: rgba(255,255,255,0.05);
+    padding: 6px 10px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .arrow-btn, .random-btn {
+    width: 28px; height: 28px;
+    background: #2a2a4a; color: #ffcc00;
+    border: 2px solid #555; border-radius: 6px;
+    font-family: inherit; font-size: 14px; font-weight: bold;
+    cursor: pointer; padding: 0; line-height: 1;
+  }
+  .arrow-btn:active, .random-btn:active { background: #ffcc00; color: #000; }
+  .random-btn { color: #aaa; font-size: 16px; }
+  .random-btn:hover { color: #ffcc00; }
+  .court-preview {
+    width: 48px; height: 32px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    border: 2px solid #555; border-radius: 4px; background: #000;
+  }
+  .time-btn {
+    width: 34px; height: 34px;
+    background: #2a2a4a; border: 2px solid #555;
+    border-radius: 6px; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .time-btn.selected { border-color: #ffcc00; background: #3a3a5a; box-shadow: 0 0 0 2px rgba(255,204,0,0.35); }
+  .time-btn:active { transform: scale(0.94); }
+  .time-btn canvas {
+    width: 24px; height: 24px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+  }
+  .bg-label {
+    font-size: 10px; color: #aaa; letter-spacing: 1px;
+    text-transform: uppercase; min-width: 64px; text-align: center;
+  }
+.online-view{display:none;flex-direction:column;gap:6px}
+.online-view.on{display:flex}
+#online-code{background:#1a1a2a;color:#fff;border:2px solid #555;border-radius:6px;padding:6px;font-family:inherit;font-size:13px;text-transform:uppercase;text-align:center;letter-spacing:2px}
+.opt:disabled{opacity:.5}
+</style>
+</head><body>
+<div id="stage">
+<canvas id="game" width="480" height="270"></canvas>
+
+<div class="ui">
+  <div id="ping-badge" style="position:fixed;top:4px;left:50%;transform:translateX(-50%);font:bold 10px monospace;z-index:50;pointer-events:none;display:none;text-shadow:0 0 3px #000"></div>
+<div class="menu" id="menu">
+    <button class="corner-btn" id="manual-btn">📖 MANUAL</button>
+    <div class="name-box">
+      <label class="menu-label" for="name-input">Nome</label>
+      <input id="name-input" type="text" maxlength="12" placeholder="seu nome" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="manual" id="manual">
+      <div class="manual-head"><span id="manual-title"></span><button class="opt" id="manual-close">✕</button></div>
+      <ul class="manual-body" id="manual-body"></ul>
+      <div class="manual-nav"><button class="opt" id="man-prev">◀</button><span id="man-page"></span><button class="opt" id="man-next">▶</button></div>
+    </div>
+    <div class="side-tab" id="side-tab">
+      <button class="tab-arrow" id="tab-arrow"><span>2v2</span><span id="tab-chev">▶</span></button>
+      <div class="tab-panel">
+        <div class="tab-title">MODO 2v2</div>
+        <div>
+          <div class="menu-label">Dificuldade da IA inimiga</div>
+          <div class="options" id="t-enemy">
+            <button class="opt" data-v="easy">Fácil</button>
+            <button class="opt selected" data-v="medium">Médio</button>
+            <button class="opt" data-v="hard">Difícil</button>
+            <button class="opt" data-v="hardcore">Hardcore</button>
+          </div>
+        </div>
+        <div>
+          <div class="menu-label">Dificuldade da IA colega</div>
+          <div class="options" id="t-ally">
+            <button class="opt" data-v="easy">Fácil</button>
+            <button class="opt selected" data-v="medium">Médio</button>
+            <button class="opt" data-v="hard">Difícil</button>
+            <button class="opt" data-v="hardcore">Hardcore</button>
+          </div>
+        </div>
+        <div>
+          <div class="menu-label">Personalidade da IA colega</div>
+          <div class="options" id="t-pers">
+            <button class="opt selected" data-v="def" data-pers="def">Defensora</button>
+            <button class="opt" data-v="off" data-pers="off">Ofensiva</button>
+            <button class="opt" data-v="sup" data-pers="sup">Suporte</button>
+          </div>
+        </div>
+        <div>
+          <div class="menu-label">Tamanho do campo</div>
+          <div class="options" id="t-field">
+            <button class="opt selected" data-v="1.5">1,5x</button>
+            <button class="opt" data-v="2">2x</button>
+          </div>
+        </div>
+        <button class="play-btn tab-start" id="tab-start">INICIAR</button>
+      </div>
+    </div>
+
+    <div class="side-tab" id="on1-tab">
+  <button class="tab-arrow" id="on1-arrow" style="top:50px"><span>ONLINE 1v1</span><span>▶</span></button>
+  <div class="tab-panel">
+    <div class="tab-title">ONLINE 1v1</div>
+    <div class="online-view on" id="ov-choice">
+      <button class="opt" id="btn-create">Criar Sala</button>
+      <button class="opt" id="btn-join">Entrar na Sala</button>
+    </div>
+    <div class="online-view" id="ov-join">
+      <input id="online-code" type="text" maxlength="5" placeholder="colocar código" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="opt" id="btn-join-go">Entrar</button>
+      <div id="join-status" style="font-size:11px;color:#ccc;min-height:14px"></div>
+      <button class="opt" id="btn-back-join">Voltar</button>
+    </div>
+    <div class="online-view" id="ov-party">
+      <div id="party-code" style="font-size:12px;color:#ffcc00;letter-spacing:2px"></div>
+      <div id="party-slots"></div>
+      <div id="party-opts"></div>
+      <div id="party-msg" style="font-size:11px;color:#ccc;min-height:14px"></div>
+      <button class="opt" id="btn-start" disabled>Começar partida</button>
+      <button class="opt" id="btn-leave">Sair da sala</button>
+    </div>
+  </div>
+</div>
+<div class="side-tab" id="on2-tab">
+  <button class="tab-arrow" id="on2-arrow" style="top:100px"><span>ONLINE 2v2</span><span>▶</span></button>
+  <div class="tab-panel"><div class="tab-title">ONLINE 2v2</div><div style="font-size:12px;color:#ccc">Em breve</div></div>
+</div>
+<div class="modes-tab" id="modes-tab">
+      <button class="modes-arrow" id="modes-arrow"><span id="modes-chev">▶</span><span>MODOS ESPECIAIS</span></button>
+      <div class="modes-panel">
+        <div class="tab-title">MODOS ESPECIAIS</div>
+        <div class="options" id="m-sel">
+          <button class="opt selected" data-v="frenetic">Frenético</button>
+          <button class="opt" data-v="storm">Tempestade</button>
+          <button class="opt" data-v="lunar">Gravidade Lunar</button>
+        </div>
+        <button class="play-btn tab-start" id="modes-start">INICIAR</button>
+      </div>
+    </div>
+    <h1>VÔLEI<br>PIXEL</h1>
+    <div class="menu-section">
+      <div class="menu-label">Dificuldade</div>
+      <div class="options" id="diff-options">
+        <button class="opt" data-diff="easy">Fácil</button>
+        <button class="opt selected" data-diff="medium">Médio</button>
+        <button class="opt" data-diff="hard">Difícil</button>
+        <button class="opt" data-diff="hardcore">Hardcore</button>
+      </div>
+    </div>
+    <div class="menu-row">
+      <div class="menu-section">
+        <div class="menu-label">Sets para vencer (7 pts)</div>
+        <div class="options" id="set-options">
+          <button class="opt selected" data-sets="1">1</button>
+          <button class="opt" data-sets="2">2</button>
+          <button class="opt" data-sets="3">3</button>
+        </div>
+      </div>
+      <div class="menu-section">
+        <div class="menu-label">Zoom da câmera</div>
+        <div class="options" id="zoom-options">
+          <button class="opt selected" data-zoom="1">1x</button>
+          <button class="opt" data-zoom="0.8">0,8x</button>
+        </div>
+      </div>
+      <div class="menu-section">
+        <div class="menu-label">Tamanho de campo</div>
+        <div class="options" id="field-options">
+          <button class="opt selected" data-field="1">1x</button>
+          <button class="opt" data-field="1.5">1,5x</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== NOVO: seletor de quadra e tempo ===== -->
+    <div class="bg-selector">
+      <div class="bg-section">
+        <button class="random-btn" id="random-court" title="Quadra aleatória">?</button>
+        <button class="arrow-btn" id="court-prev" title="Quadra anterior">◀</button>
+        <canvas class="court-preview" id="court-preview" width="48" height="32"></canvas>
+        <button class="arrow-btn" id="court-next" title="Próxima quadra">▶</button>
+        <span class="bg-label" id="court-label">Praia</span>
+      </div>
+      <div class="bg-section">
+        <button class="time-btn selected" data-time="day" title="Dia">
+          <canvas id="icon-day" width="24" height="24"></canvas>
+        </button>
+        <button class="time-btn" data-time="afternoon" title="Tarde">
+          <canvas id="icon-afternoon" width="24" height="24"></canvas>
+        </button>
+        <button class="time-btn" data-time="night" title="Noite">
+          <canvas id="icon-night" width="24" height="24"></canvas>
+        </button>
+        <button class="random-btn" id="random-time" title="Tempo aleatório">?</button>
+        <span class="bg-label" id="time-label">Dia</span>
+      </div>
+    </div>
+    <!-- ===== FIM do seletor ===== -->
+
+    <div class="play-row">
+      <button class="play-btn" id="play-btn">JOGAR</button>
+      <button class="glow-btn" id="glow-btn">Brilhar Personagens e bola? Off</button>
+    </div>
+  </div>
+  
+    <div class="left-tab" id="left-tab">
+  <button class="tab-arrow-left" id="left-tab-arrow" style="top: 50px;"><span id="left-tab-chev">▶</span><span>PODERES</span></button>
+  <div class="left-panel">
+    <div class="tab-title">PODERES <span style="font-size:9px;color:#888;letter-spacing:1px;">↕ arraste</span></div>
+    <div>
+      <div class="menu-label">IA pode ter poderes?</div>
+      <div class="options" id="p-ai">
+        <button class="opt" data-v="no">Não</button>
+        <button class="opt selected" data-v="yes">Sim</button>
+      </div>
+    </div>
+    <div class="menu-label">Passivos</div>
+    <div class="power-grid" id="p-passives"></div>
+    <div class="menu-label" style="margin-top:5px;">Ativos</div>
+    <div class="power-grid" id="p-actives"></div>
+  </div>
+</div>
+
+  <div class="hud" id="hud">
+    <span class="p" id="hud-p">0</span>
+    <span class="sep">×</span>
+    <span class="a" id="hud-a">0</span>
+    <span class="sets" id="hud-sets"></span>
+  </div>
+
+  <div class="controls" id="controls">
+    <div class="joystick-base" id="joystick-base"></div>
+    <div class="joystick-knob" id="joystick-knob"></div>
+    <div class="joystick-zone" id="joystick-zone"></div>
+    <div class="action-buttons">
+      <button class="btn btn-a" id="btn-a">A<span class="sub" id="sub-a">SACAR</span></button>
+      <button class="btn btn-jump" id="btn-jump">↑</button>
+      <button class="btn btn-b" id="btn-b">B<span class="sub" id="sub-b">LEVANTAR</span></button>
+      <button class="btn btn-y" id="btn-y">Y<span class="sub">PODER</span><div class="progress" id="y-progress"></div></button>
+      <button class="btn btn-c" id="btn-c">C<span class="sub" id="sub-c">MERGULHO</span></button>
+    </div>
+  </div>
+
+  <div class="gameover" id="gameover">
+    <h2 id="gameover-title">VOCÊ VENCEU!</h2>
+    <p id="gameover-score"></p>
+    <button class="play-btn" id="play-again-btn">MENU</button>
+  </div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+
+// ============ LAYOUT (retrato -> paisagem) ============
+const stage = document.getElementById('stage');
+let rotated = false;
+function layout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  rotated = h > w;
+  if (rotated) {
+    stage.style.width = h + 'px';
+    stage.style.height = w + 'px';
+    stage.style.transform = 'translateX(' + w + 'px) rotate(90deg)';
+  } else {
+    stage.style.width = w + 'px';
+    stage.style.height = h + 'px';
+    stage.style.transform = 'none';
+  }
+}
+// Converte coordenadas da tela para coordenadas do palco
+function toStage(e) {
+  return rotated
+    ? { x: e.clientY, y: window.innerWidth - e.clientX }
+    : { x: e.clientX, y: e.clientY };
+}
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+layout();
+
+// ============ CONFIG ============
+const VW = 480, VH = 270;
+const GROUND_Y = 235;
+let WW = VW;                 // largura do mundo
+let NET_X = VW / 2;
+const NET_W = 5;
+const NET_H = 115;
+const NET_TOP = GROUND_Y - NET_H;
+let COURT_LEFT = 20;
+let COURT_RIGHT = VW - 20;
+let MOVE_L = 20, MOVE_R = VW - 20;   // limites de movimento dos jogadores
+const GRAVITY = 0.42;
+const BALL_R = 7;
+const BALL_GRAV = GRAVITY * 0.6;
+function rs2() { return 1 + (rallySpeed - 1) * 0.4; }
+let specialMode = 'none';     // modo especial da partida: none, frenetic, storm, lunar
+let modeSel = 'frenetic';     // escolha na aba MODOS ESPECIAIS
+let lightCd = 270;            // Tempestade: raio a cada 4,5s
+let lightning = null;         // raio desenhado (x, t)
+function modeIs(k) { return specialMode === k; }
+function ballG() { return BALL_GRAV * (modeIs('lunar') ? 0.4 : 1); }   // Gravidade Lunar: bola 60% menor
+const PLAYER_H = 42;
+const PLAYER_W = 16;
+const FRAME_MS = 1000 / 60;
+
+const DIFFICULTY = {
+  easy:   { speed:1.8, reaction:14, prediction:0.4,  attack:0.25, jump:0.35, serveDelay:70, error:0,  aim:0,   block:0,    reach:4 },
+  medium: { speed:3.6, reaction:4,  prediction:0.95, attack:0.8,  jump:0.85, serveDelay:32, error:14, aim:0.6, block:0.6,  reach:6 },
+  hard:   { speed:4.6, reaction:2,  prediction:1.0,  attack:0.97, jump:1.0,  serveDelay:18, error:4,  aim:1.0, block:0.95, reach:10 },
+  hardcore: { speed:5.6, reaction:1, prediction:1.0, attack:1.0, jump:1.0, serveDelay:12, error:0, aim:1.0, block:1.0, reach:12 }
+};
+
+// ============ CANVAS ============
+const canvas = document.getElementById('game');
+let ctx = canvas.getContext('2d');
+let glowOn = false;   // destaque branco de personagens e bola (botão no menu)
+let cameraZoom = 1, zoomSel = 1;   // zoom da câmera: 1 ou 0,8
+ctx.imageSmoothingEnabled = false;
+
+// ============ STATE ============
+let fieldSetting = 1;   // escolhido no menu
+let fieldScale = 1;     // em uso na partida
+let camX = 0;
+let pointOut = false, outTimer = 0, outX = 0;
+
+// ===== Quadra e tempo (novos) =====
+const COURT_KEYS = ['beach', 'gym', 'street', 'olympic', 'basketball'];
+const COURT_NAMES = { beach:'Praia', gym:'Ginásio', street:'Street', olympic:'Olímpica', basketball:'Basquete' };
+const TIME_KEYS  = ['day', 'afternoon', 'night'];
+const TIME_NAMES = { day:'Dia', afternoon:'Tarde', night:'Noite' };
+let currentCourt = 'beach';
+let currentTime = 'day';
+
+function setField(scale) {
+  fieldScale = scale;
+  if (scale > 1) {
+    // campo de jogo de 600px (como o 1,5x); fora: 1,5x = 60px por lado (25% do campo normal), 2x = 120px por lado (50%)
+    const out = scale >= 2 ? 120 : 60;
+    WW = 600 + out * 2; NET_X = WW / 2;
+    COURT_LEFT = out; COURT_RIGHT = WW - out;
+    MOVE_L = 12; MOVE_R = WW - 12;
+  } else {
+    WW = VW; NET_X = VW / 2;
+    COURT_LEFT = 20; COURT_RIGHT = VW - 20;
+    MOVE_L = 20; MOVE_R = VW - 20;
+  }
+}
+function updateCamera(snap) {
+  const target = clamp(player.x - VW / 2 + 80, 0, Math.max(0, WW - VW));
+  camX = snap ? target : camX + (target - camX) * 0.12;
+}
+let state = 'menu';
+let rainActive = false;
+let rainIntensity = 0; // 0 = fraco, 1 = forte
+let rainParticles = [];
+let difficulty = 'medium';
+let setsToWin = 1;
+let currentSet = 0;
+let scores = [0, 0];
+let setsWon = [0, 0];
+let server = 0;
+let pointTimer = 0;
+let rallySpeed = 1.0;
+let ballActive = false;
+let serveTossed = false;
+let touches = [0, 0];
+
+const camera = { shake: 0, shakeMag: 0 };
+
+const input = { left:false, right:false };
+const pressed = { jump:false, a:false, b:false, c:false };
+let playerName = '';
+let mode2v2 = false;
+let diff1v1 = 'medium';
+let allyDifficulty = 'medium';
+const cfg2 = { enemy:'medium', ally:'medium', pers:'def', field:1.5 };
+const touchLock = { side:-1, who:null, t:0 };   // evita toques duplos seguidos do mesmo time (2v2)
+const DIVE_FRAMES = 14;
+const DIVE_LIFT = Math.sqrt(1.2); // altura do pico ∝ vy² → 20% mais alto
+let joystickActive = false;
+let joystickDir = 0;
+let joystickPointerId = null;
+let joystickBaseX = 0, joystickBaseY = 0;
+
+// ============ AUDIO ============
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playSound(type) {
+  if (online.on) return;   // online 1v1: sem som, para reduzir carga e lag
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  switch(type) {
+    case 'hit':
+      osc.type='square';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now+0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.08);
+      osc.start(now); osc.stop(now+0.08); break;
+    case 'spike':
+      osc.type='sawtooth';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now+0.14);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.14);
+      osc.start(now); osc.stop(now+0.14); break;
+    case 'block':
+      osc.type='triangle';
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now+0.11);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.11);
+      osc.start(now); osc.stop(now+0.11); break;
+    case 'net':
+      osc.type='sine';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(70, now+0.22);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.22);
+      osc.start(now); osc.stop(now+0.22); break;
+    case 'score':
+      osc.type='sine';
+      osc.frequency.setValueAtTime(500, now);
+      osc.frequency.exponentialRampToValueAtTime(950, now+0.12);
+      osc.frequency.exponentialRampToValueAtTime(700, now+0.35);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.4);
+      osc.start(now); osc.stop(now+0.4); break;
+    case 'jump':
+      osc.type='square';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now+0.06);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+0.06);
+      osc.start(now); osc.stop(now+0.06); break;
+  }
+}
+
+// ============ PLAYER ============
+class Player {
+  constructor(side) {
+    this.side = side;
+    this.isAI = side === 1;
+    this.passive = 'na';
+this.active = 'na';
+this.cdTimer = 0;
+this.cdMax = 0;
+this.doubleJumpAvailable = false;
+this.slowTimer = 0;
+this.effectTimer = 0;
+this.hjReady = false;
+    this.x = side === 0 ? NET_X - 130 : NET_X + 130;
+    this.y = GROUND_Y;
+    this.vx = 0; this.vy = 0;
+    this.w = PLAYER_W; this.h = PLAYER_H;
+    this.onGround = true;
+    this.facing = side === 0 ? 1 : -1;
+    this.hitCooldown = 0;
+    this.anim = { walk:0, blockTimer:0, spikeTimer:0, liftTimer:0, serveTimer:0, land:0, t:0 };
+    this.aiTimer = 0;
+    this.aiTargetX = this.x;
+    this.serveDelayTimer = 0;
+    this.boost = 0; this.lastDir = 0;
+    this.diveTimer = 0; this.diveDir = 1; this.diveCd = 0; this.diveHit = false;
+    this.role = null; this.anchor = undefined; this.homeShift = 0; this.blocker = undefined;
+    this.altDive = false; this.tRole = null;
+    this.stunT = 0;
+    this.chasing = true; this.slotId = 0; this.vscale = 1; this.band = null; this.diffKey = null;
+    if (side === 0) {
+      this.shirt = '#e94560'; this.pants = '#7a2033'; this.skin = '#ffd7b3'; this.hair = '#2a1a0a';
+    } else {
+      this.shirt = '#00b894'; this.pants = '#0a5e4a'; this.skin = '#e8b088'; this.hair = '#1a1a1a';
+    }
+  }
+  reset() {
+    this.x = this.side === 0 ? NET_X - 130 : NET_X + 130;
+    this.y = GROUND_Y;
+    this.vx = 0; this.vy = 0;
+    this.onGround = true;
+    this.hitCooldown = 0;
+    this.anim.walk = 0;
+    this.anim.blockTimer = 0;
+    this.anim.spikeTimer = 0;
+    this.anim.liftTimer = 0;
+    this.anim.serveTimer = 0;
+    this.serveDelayTimer = 0;
+    this.aiTimer = 0;
+    this.boost = 0; this.lastDir = 0;
+    this.diveTimer = 0; this.diveCd = 0; this.diveHit = false;
+    this.chasing = true;
+    this.liftCharge = 0;
+    this.stunT = 0;
+  }
+jump() {
+  if (this.onGround) {
+    let v = -11;
+    if (this.passive === 'jump') v *= 1.44;
+    else if (this.passive === 'legend') v *= 1.3;
+    if (giantOn(this) || colossalOn(this)) v *= 0.75;
+    if (modeIs('lunar')) v *= Math.sqrt(0.35);  // pulo 40% mais alto com gravidade 75% menor
+    this.vy = v;
+    spawnParticles(this.x, GROUND_Y, '#e0c080', 7.5, 2);
+    this.onGround = false;
+    this.doubleJumpAvailable = (this.passive === 'double');
+    playSound('jump');
+  } else if (this.doubleJumpAvailable) {
+    this.vy = -11;
+    this.doubleJumpAvailable = false;
+    spawnParticles(this.x, this.y, '#00ffff', 10, 3);
+    playSound('jump');
+  }
+}
+  
+  update() {
+    const tsP = stagTsOf(this);   // Estagnação temporal: quem é do lado oposto fica 90% mais lento
+    this.x += this.vx * tsP;
+    this.vy += GRAVITY * (this.passive === 'jump' ? 1.728 : this.passive === 'legend' ? 1.3 : 1) * (giantOn(this) ? 0.8654 : 1) * (colossalOn(this) ? (this.vy < 0 ? 0.75 : 1.25) : 1) * (modeIs('lunar') ? 0.25 : 1) * tsP;
+    this.y += this.vy * tsP;
+    if (this.y >= GROUND_Y) {
+      if (!this.onGround && this.vy > 2) {
+        this.anim.land = 8;
+        spawnParticles(this.x, GROUND_Y, '#e0c080', 11, 2.2);
+      }
+      this.y = GROUND_Y;
+      this.vy = 0;
+      this.onGround = true;
+    }
+    if (this.side === 0) {
+      this.x = Math.max(MOVE_L, Math.min(NET_X - NET_W/2 - this.w/2 - 2, this.x));
+    } else {
+      this.x = Math.max(NET_X + NET_W/2 + this.w/2 + 2, Math.min(MOVE_R, this.x));
+    }
+    if (Math.abs(this.vx) > 0.3) this.anim.walk += Math.min(0.6, Math.abs(this.vx) * 0.16);
+    else this.anim.walk *= 0.88;
+    if (this.anim.blockTimer > 0) this.anim.blockTimer--;
+    if (this.anim.spikeTimer > 0) this.anim.spikeTimer--;
+    if (this.anim.liftTimer > 0) this.anim.liftTimer--;
+    if (this.anim.serveTimer > 0) this.anim.serveTimer--;
+    if (this.anim.land > 0) this.anim.land--;
+    this.anim.t++;
+    if (this.hitCooldown > 0) this.hitCooldown--;
+    if (this.diveTimer > 0) this.diveTimer--;
+    if (this.diveCd > 0) this.diveCd--;
+    this.facing = this.side === 0 ? 1 : -1;
+  }
+}
+
+// ============ BALL ============
+class Ball {
+  constructor() {
+    this.x = NET_X; this.y = 150;
+    this.vx = 0; this.vy = 0;
+    this.r = BALL_R;
+    this.spin = 0;
+    this.gravMul = 1;
+    this.trail = [];
+    this.rotation = 0;
+    this.lastHitBy = -1;
+  }
+  reset() {
+    this.x = NET_X; this.y = 150;
+    this.vx = 0; this.vy = 0; this.spin = 0;
+    this.trail = []; this.rotation = 0; this.lastHitBy = -1; this.gravMul = 1;
+    this.frenTouches = 0; this.trailMax = 8;
+    this.liftSlow = false; this.curveT = 0; this.curveN = 90; this.missile = null; this.rw = 0; this.rwFx = 0; this.rwFy = 0;
+    this.slowMo = false; this.fastMo = false; this.ignoreBlock = false;
+  }
+  update() {
+  if (this.rw > 0) { this.rw--; if (this.rw === 0) { this.vx = this.rwFx; this.vy = this.rwFy; } }   // fim do rewind: segue o caminho
+  const ts = (this.slowMo ? 0.1 : (this.fastMo ? 2 : 1)) * (this.liftSlow ? 0.85 : 1) * stagBallTs(); // Levante Gravidade, levante 15%, Estagnação temporal
+  const curving = this.curveT > 0;   // Mira: durante a curva a bola só gira (sem gravidade), formando o C
+  if (curving) {
+    const d = this.curveSign * Math.PI / this.curveN, c = Math.cos(d), sn = Math.sin(d);
+    const nvx = this.vx * c - this.vy * sn, nvy = this.vx * sn + this.vy * c;
+    this.vx = nvx; this.vy = nvy; this.curveT--;
+  }
+  this.vx += this.spin * 0.008 * ts;
+  this.vx *= 1 - 0.008 * ts;
+  this.spin *= 1 - 0.015 * ts;
+  if (!curving) this.vy += ballG() * this.gravMul * ts;
+  
+  const prevX = this.x; // Salva a posição anterior para checar se cruzou a rede
+  this.x += this.vx * ts;
+  this.y += this.vy * ts;
+  
+  if (Math.abs(this.vx) + Math.abs(this.vy) > 1.5) this.rotation += this.vx * 0.06 * ts;
+  this.trail.push({ x:this.x, y:this.y });
+  if (this.trail.length > (this.trailMax || 8)) this.trail.shift();
+  if (this.x - this.r < 0) { this.x = this.r; this.vx = Math.abs(this.vx)*0.7; }
+  if (this.x + this.r > WW) { this.x = WW - this.r; this.vx = -Math.abs(this.vx)*0.7; }
+  
+  const netLeft = NET_X - NET_W/2;
+  const netRight = NET_X + NET_W/2;
+  
+  // Se a bola "pulou" a linha da rede em um frame
+  const crossedNet = (prevX < NET_X) !== (this.x < NET_X);
+  
+  if (this.y + this.r > NET_TOP && this.y - this.r < GROUND_Y &&
+      ((this.x + this.r > netLeft && this.x - this.r < netRight) || crossedNet)) {
+    if (this.vx > 0 && prevX < NET_X) {
+      this.x = netLeft - this.r;
+      this.vx = -Math.abs(this.vx) * 0.4;
+      this.vy *= 0.6;
+      playSound('net');
+      camera.shake = 5; camera.shakeMag = 2;
+    } else if (this.vx < 0 && prevX > NET_X) {
+      this.x = netRight + this.r;
+      this.vx = Math.abs(this.vx) * 0.4;
+      this.vy *= 0.6;
+      playSound('net');
+      camera.shake = 5; camera.shakeMag = 2;
+    }
+  }
+}
+}
+
+// ============ PARTICLES ============
+const particles = [];
+function spawnParticles(x, y, color, count, speed) {
+  speed = speed || 3;
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const v = Math.random() * speed + 0.5;
+    particles.push({
+      x: x, y: y,
+      vx: Math.cos(angle) * v,
+      vy: Math.sin(angle) * v - 0.5,
+      life: 18 + Math.random() * 10,
+      maxLife: 28,
+      color: color,
+      size: 1 + Math.floor(Math.random() * 2)
+    });
+  }
+}
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.15; p.vx *= 0.97;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+function updateRain() {
+  if (!rainActive) return;
+  if (state !== 'playing' && state !== 'serving') return;
+
+  // Limite para não poluir a tela: Fraco = 30, Forte = 70
+  const maxDrops = rainIntensity === 1 ? 70 : 30;
+  const spawnRate = rainIntensity === 1 ? 3 : 1; // Forte cai mais pingos por frame
+
+  for (let i = 0; i < spawnRate; i++) {
+    if (rainParticles.length < maxDrops) {
+      rainParticles.push({
+        x: Math.random() * (WW + 200) - 100, // Pode cair fora da tela
+        y: -10,
+        vy: rainIntensity === 1 ? 12 + Math.random() * 4 : 6 + Math.random() * 3, // Velocidade
+        vx: -2 // Inclinação para a esquerda
+      });
+    }
+  }
+
+  for (let i = rainParticles.length - 1; i >= 0; i--) {
+    const p = rainParticles[i];
+    p.x += p.vx * (stagCasters().length ? 0.1 : 1);
+    p.y += p.vy * (stagCasters().length ? 0.1 : 1);
+    if (p.y > VH) {
+      rainParticles.splice(i, 1);
+    }
+  }
+}
+
+function drawRain() {
+  if (!rainActive || rainParticles.length === 0) return;
+  
+  // Pingos azuis meio transparentes
+  if (rainIntensity === 1) {                 // chuva forte: pingos 2,5x maiores, 90% opacos
+    ctx.fillStyle = 'rgba(100, 180, 255, 0.9)';
+    for (const p of rainParticles) ctx.fillRect(Math.round(p.x), Math.round(p.y), 2.5, 5);
+    return;
+  }
+  ctx.fillStyle = 'rgba(100, 180, 255, 0.4)'; 
+  for (const p of rainParticles) {
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 2);
+  }
+}
+// ============ OBJECTS ============// ============ OBJECTS ============
+let player = new Player(0);
+const ai = new Player(1);
+const ally = new Player(0);   // IA colega (2v2)
+const ai2 = new Player(1);    // segunda IA inimiga (2v2)
+ally.slotId = 1; ai2.slotId = 1;
+ally.vscale = 0.75;           // 25% menor só visualmente; a hitbox é a mesma
+ally.skin = '#c68b59'; ally.hair = '#6b3a1a'; ally.band = '#e94560';
+ai2.skin = '#f0c8a0'; ai2.hair = '#3a2a1a';
+const PERSONALITIES = {
+  def: { shirt:'#3b82f6', pants:'#1e3a8a', anchor:0.76 },   // Defensora: azul, mais atrás
+  sup: { shirt:'#2ecc71', pants:'#14683a', anchor:0.50 },   // Suporte: verde, no meio
+  off: { shirt:'#ff4d4d', pants:'#8a1a1a', anchor:0.12 }    // Ofensiva: vermelha, mais à frente
+};
+function applyPersonality(key) {
+  const c = PERSONALITIES[key];
+  ally.role = key; ally.anchor = c.anchor; ally.shirt = c.shirt; ally.pants = c.pants;
+  ally.blocker = key === 'off';
+  ally.altDive = false; ally.tRole = null;
+}
+let localPlayer = null;   // v6.3: referência fixa do jogador local (o controle remoto troca 'player' por um instante)
+function activePlayers() { const lp = localPlayer || player; return mode2v2 ? [lp, ally, ai, ai2] : [lp, ai]; }
+function oppsOf(side) { return activePlayers().filter(p => p.side !== side); }
+function matesOf(a) { return activePlayers().filter(p => p.side === a.side && p !== a); }
+function locked(p) { return p.stunT > 0 || touchLock.t > 0 && touchLock.side === p.side && touchLock.who !== p; }
+function stageOf(side) { let n = 0; for (let i = rally.length - 1; i >= 0 && rally[i].side === side; i--) n++; return n; }
+function halfCourt() { return (COURT_RIGHT - COURT_LEFT) / 2; }
+// 2v2: quanto a dupla inimiga trabalha em equipe, por dificuldade
+const TEAMWORK = { easy: 0, medium: 0.5, hard: 0.75, hardcore: 0.9 };
+let enemyDifficulty = 'medium';
+const PASSIVES = [
+  { id:'speed', n:'+40% Velocidade', r:'comum' },
+  { id:'jump', n:'+20% Alcance e Velocidade do Pulo', r:'comum' },
+  { id:'dive', n:'+40% Alcance do Mergulho', r:'raro' },
+  { id:'touch', n:'+40% Velocidade do Toque', r:'raro' },
+  { id:'legend', n:'Lenda: +30% Velocidade, +30% Pulo (altura e velocidade), +30% Força em toques, saques e cortes', r:'mitico' },
+  { id:'habil', n:'Habilidoso: -40% Recarga das habilidades ativas', r:'mitico' },
+  { id:'destr', n:'Força Destrutiva: Corte 3x mais veloz e forte', r:'lendario' },
+  { id:'missile', n:'Míssil Balístico: Toque que explode com 50% de chance, que empurra o oponente', r:'lendario' },
+  { id:'na', n:'N/A', r:'none' }
+];
+const ACTIVES = [
+  { id:'serve', n:'Saque Explosivo: saque 2x mais rápido (1 uso, 5s)', r:'comum', cd:600 },
+  { id:'slow', n:'Lentidão no oponente: 50% (5s constante)', r:'comum', cd:600 },
+  { id:'block', n:'Bloqueio Reforçado: bloqueio 2x maior e rebote 2x (1 uso, 5s)', r:'raro', cd:900 },
+  { id:'lift', n:'Levante Zero Gravidade: bola 90% mais lenta (1 uso, 5s)', r:'raro', cd:900 },
+  { id:'spike', n:'Corte quebra-bloqueio (1 uso, 5s)', r:'mitico', cd:1200 },
+  { id:'giant', n:'Gigantismo: 2x maior, 50% mais lento, +50% força, pulo -65% alcance e -25% velocidade, mergulho -50% (10s constante)', r:'mitico', cd:1200 },
+  { id:'colossal', n:'Colossal: 3x maior e hitbox, 75% mais lento, 2x força, sem mergulho, pulo -25% alcance e subida -25%, queda +25% (10s)', r:'lendario', cd:1800 },
+  { id:'stag', n:'Estagnação temporal: bola, oponente e chuva 90% mais lentos (7s). Você e a bola perto de você não', r:'lendario', cd:1800 },
+  { id:'na', n:'N/A', r:'none', cd:0 }
+];
+let playerPassive = 'na', playerActive = 'na';
+let aiPassive = 'na', aiActive = 'na';
+let aiCanHavePowers = true;
+const cfgPowers = { passive: 'na', active: 'na', ai: 'yes' };
+let coopOn = false;   // sorteado a cada toque: a dupla inimiga joga em equipe neste momento do rally?
+function rollCoop() { coopOn = mode2v2 && Math.random() < (TEAMWORK[enemyDifficulty] || 0); }
+
+// direciona o levantamento (logo após doLift) para o ponto de ataque do parceiro
+function aimLift(a, tx) {
+  let py = ball.y, vy = ball.vy, n = 0;
+  const g = ballG() * ball.gravMul;
+  while (py < GROUND_Y - BALL_R && n < 500) { vy += g; py += vy; n++; }
+  const f = (1 - Math.pow(0.992, n)) / 0.008;
+  ball.vx = clamp((tx - ball.x) / f, -3.2, 3.2);
+}
+function supTarget() { return clamp(player.x, NET_X - 135, NET_X - 60); }   // onde o jogador costuma atacar
+function teamSetX(a, mate) {
+  const sg = a.side === 1 ? 1 : -1;
+  return NET_X + sg * clamp((mate.x - NET_X) * sg, 55, 135);
+}
+// o parceiro oposto ao que vai na bola: se ela cai fundo, fica na frente para atacar; se cai curto, fica atrás
+function coverTarget(a, landX) {
+  const sg = a.side === 1 ? 1 : -1, half = halfCourt();
+  const lu = (landX - NET_X) * sg;
+  return NET_X + sg * (lu > half * 0.5 ? half * 0.3 : half * 0.75);
+}
+
+function placeTeams() {
+  const half = halfCourt();
+  player.x = NET_X - 0.34 * half;
+  ally.x = NET_X - ally.anchor * half;
+  ai.x = NET_X + 0.30 * half;
+  ai2.x = NET_X + 0.70 * half;
+  [ally, ai, ai2].forEach(q => { q.aiTargetX = q.x; });
+}
+const ball = new Ball();
+
+// ============ HELPERS ============
+function giantOn(p) { return p.active === 'giant' && p.effectTimer > 0; }
+function colossalOn(p) { return p.active === 'colossal' && p.effectTimer > 0; }
+function bigScale(p) { return colossalOn(p) ? 3 : (giantOn(p) ? 2 : 1); }
+function stagCasters() { return activePlayers().filter(q => q.active === 'stag' && q.effectTimer > 0); }
+function stagTsOf(p) { return stagCasters().some(c => c.side !== p.side) ? 0.1 : 1; }   // oponentes de quem usa
+function stagBallTs() {   // bola 90% mais lenta, exceto perto de quem usa (quando vai tocar/sacar/levantar/mergulhar)
+  return stagCasters().some(c => !(ballInRange(c, 30) || c.diveTimer > 0 || (state === 'serving' && server === c.side))) ? 0.1 : 1;
+}
+function auraRGB(id) {
+  const a = ACTIVES.find(x => x.id === id), r = a ? a.r : '';
+  return r === 'comum' ? '70,150,255' : r === 'mitico' ? '255,60,60' : r === 'lendario' ? '255,200,40' : '70,255,150';
+}
+function ballInRange(p, extra, mul) {
+  extra = extra || 0;
+  const dx = ball.x - p.x;
+  const dy = ball.y - (p.y - PLAYER_H * 0.55);
+  const k = bigScale(p); // Gigantismo 2x, Colossal 3x: hitbox
+  const m = mul || 1;
+  return Math.abs(dx) < (28 * k + extra) * m && Math.abs(dy) < (34 * k + extra) * m;
+}
+function ballOnSide(side) { return side === 0 ? ball.x < NET_X : ball.x > NET_X; }
+function getPlayerBySide(side) { return player.side === side ? player : ai; }   // v6.2
+
+// ============ HIT ACTIONS ============
+function doServe(p) {
+  if (p.hitCooldown > 0 || locked(p)) return false;
+  const dir = p.side === 0 ? 1 : -1;
+  
+  if (!ballActive) {
+    ball.x = p.x + dir * 15;
+    ball.y = p.y - PLAYER_H - 5;
+  }
+  
+  ball.vx = dir * 5.0 * rallySpeed;
+  ball.vy = -10.5 * rs2();
+  ball.spin = 0;
+  ball.lastHitBy = p.side;
+  logTouch(p, 'serve');
+  ballActive = true;
+  p.hitCooldown = 20;
+  p.anim.serveTimer = 15;
+  rallySpeed = Math.min(rallySpeed * 1.05, 1.3);
+  playSound('hit');
+  spawnParticles(ball.x, ball.y, '#ffdd88', 4, 1.5);
+  camera.shake = 4; camera.shakeMag = 1.5;
+  return true;
+}
+function doLift(p, boost) {
+  if (p.hitCooldown > 0 || locked(p)) return false;
+  const dir = p.side === 0 ? 1 : -1;
+  ball.vx = 0; // levante sempre sobe reto, sem ir pra frente
+  ball.vy = -7.5 * rs2() * (boost || 1);
+  if (modeIs('frenetic')) ball.vy *= 1.10;     // Frenético: levante e mergulho +10%
+  ball.spin = 0;
+  ball.lastHitBy = p.side;
+  logTouch(p, 'lift');
+  ballActive = true;
+  p.hitCooldown = 18;
+  p.anim.liftTimer = 12;
+  playSound('hit');
+  spawnParticles(ball.x, ball.y, '#ffffaa', 3, 1); 
+camera.shake = 3; camera.shakeMag = 1;
+  return true;
+}
+// v6.4: ataque e toque de ar mandam a bola para o campo adversário até ela cair (sem cair no próprio campo)
+function landingVx(p, vy, extraSpeed) {
+  const sg = p.side === 0 ? 1 : -1;
+  const xT = NET_X + sg * ((COURT_RIGHT - NET_X) * 0.55);
+  const h = Math.max(0, GROUND_Y - BALL_R - ball.y);
+  const g = ballG();
+  const t = Math.max(8, (-vy + Math.sqrt(vy * vy + 2 * g * h)) / g);
+  const v = (xT - ball.x) / t;
+  return Math.sign(v || sg) * Math.min(Math.abs(v), 14) * (extraSpeed || 1);
+}
+function doSpike(p, serve) {
+  if (p.hitCooldown > 0 || locked(p)) return false;
+  const dir = p.side === 0 ? 1 : -1;
+  const vyS = (serve ? 1.4 : 4) * rallySpeed;
+  ball.vx = serve ? dir * 7.4 * rallySpeed : landingVx(p, vyS, rallySpeed);
+  ball.vy = vyS;
+  ball.spin = p.vx * 0.08;
+  ball.lastHitBy = p.side;
+  logTouch(p, 'spike');
+  ballActive = true;
+  p.hitCooldown = 20;
+  p.anim.spikeTimer = 15;
+  rallySpeed = Math.min(rallySpeed * 1.08, 1.35);
+  playSound('spike');
+  spawnParticles(ball.x, ball.y, '#ff8800', 6, 2);
+  camera.shake = 8; camera.shakeMag = 3;
+  return true;
+}
+function doBlock(p) {
+// no começo do doBlock
+  if (ball.ignoreBlock) return false; 
+  if (p.hitCooldown > 0 || locked(p)) return false;
+  const big = p.active === 'block' && p.effectTimer > 0; // poder: bloqueio 2x maior
+  if (Math.abs(p.x - NET_X) > (big ? 110 : 55)) return false;
+  if (!ballInRange(p, big ? 40 : 6)) return false;
+  if (Math.abs(ball.x - NET_X) > (big ? 100 : 50)) return false;
+  if (ball.y > NET_TOP + (big ? 45 : 15)) return false;
+  const dir = p.side === 0 ? 1 : -1;
+  // só rebate: perde a força e cai logo
+  ball.vx = dir * Math.max(1.2, Math.abs(ball.vx) * 0.3);
+  ball.vy = -(0.6 + Math.abs(ball.vy) * 0.12);
+  if (modeIs('frenetic')) { ball.vx *= 0.5; ball.vy *= 0.5; }   // Frenético: bloqueio 50% mais fraco
+  ball.spin = 0;
+  ball.lastHitBy = p.side;
+  logTouch(p, 'block');
+  ballActive = true;
+  p.hitCooldown = 15;
+  p.anim.blockTimer = 20;
+  playSound('block');
+  spawnParticles(ball.x, ball.y, '#aa88ff', 5, 1.5);
+ camera.shake = 6; camera.shakeMag = 2.5;
+ if (big) { ball.vx *= 4; ball.vy *= 4; p.effectTimer = 0; spawnParticles(ball.x, ball.y, '#2ecc71', 15, 4); }
+  return true;
+}
+function doBump(p, aim) {
+  if (p.hitCooldown > 0 || locked(p)) return false;
+  const vy = -11.5 * rs2();
+  const h = GROUND_Y - BALL_R - ball.y;
+  const t = (-vy + Math.sqrt(vy * vy + 2 * ballG() * h)) / ballG();
+  const half = COURT_RIGHT - NET_X;
+  const sg = p.side === 0 ? 1 : -1;   // espelhado para o lado direito
+  const xT = NET_X + sg * (half * 0.57 + aim * half * 0.3);
+  const d = xT - ball.x;
+  let vx = d * 0.008 / (1 - Math.exp(-0.008 * t));
+  const dirX = d === 0 ? sg : Math.sign(d);   // v6.2: segue o alvo do campo do jogador
+  vx = dirX * Math.max(3, Math.min(9, Math.abs(vx)));
+  ball.vx = vx; ball.vy = vy; ball.spin = 0;
+  ball.lastHitBy = p.side;
+  logTouch(p, 'bump');
+  ballActive = true;
+  p.hitCooldown = 20;
+  p.anim.serveTimer = 15;
+  rallySpeed = Math.min(rallySpeed * 1.05, 1.3);
+  playSound('hit');
+  spawnParticles(ball.x, ball.y, '#ffdd88', 4, 1.5);
+  camera.shake = 4; camera.shakeMag = 1.5;
+  return true;
+}
+function doBounce(p) {
+  if (p.hitCooldown > 0 || locked(p)) return;
+  ball.vy = -7;
+  ball.vx = landingVx(p, -7, 1);   // v6.4: o toque de ar também vai para o campo adversário
+  ball.lastHitBy = p.side;
+  logTouch(p, 'bounce');
+  ballActive = true;
+  p.hitCooldown = 15;
+  playSound('hit');
+  spawnParticles(ball.x, ball.y, '#cccccc', 2, 1);
+}
+
+// ============ SCORING ============
+function scorePoint(scoringSide) {
+  scores[scoringSide]++;
+
+  aiLearn(scoringSide);
+  server = scoringSide;
+  ballActive = false;
+  playSound('score');
+  camera.shake = 10; camera.shakeMag = 4;
+  const cx = scoringSide === 0 ? WW * 0.35 : WW * 0.65;
+  spawnParticles(cx, 100, scoringSide === 0 ? '#e94560' : '#00b894', 20, 5);
+  updateHUD();
+
+  if (scores[scoringSide] >= 7) {
+    setsWon[scoringSide]++;
+    updateHUD();
+    if (setsWon[scoringSide] >= setsToWin) {
+      endMatch(scoringSide);
+      return;
+    }
+    scores = [0, 0];
+    updateHUD();
+    state = 'pointEnd';
+    pointTimer = 110;
+    return;
+  }
+  state = 'pointEnd';
+  pointTimer = 70;
+}
+
+function endMatch(winnerRaw) {
+  const winner = online.on ? (winnerRaw === player.side ? 0 : 1) : winnerRaw;
+  if (online.on) online.lastWinner = winnerRaw;
+  state = 'gameOver';
+  ballActive = false;
+  const go = document.getElementById('gameover');
+  const title = document.getElementById('gameover-title');
+  const sc = document.getElementById('gameover-score');
+  go.classList.add('active');
+  if (winner === 0) {
+    title.textContent = 'VOCÊ VENCEU!';
+    title.style.color = '#ffcc00';
+  } else {
+    title.textContent = 'VOCÊ PERDEU…';
+    title.style.color = '#e94560';
+  }
+  sc.textContent = 'Sets: ' + setsWon[0] + ' × ' + setsWon[1];
+}
+
+function startPoint() {
+  rallySpeed = 1.0;
+  rally.length = 0;
+  touches = [0, 0]; ball.missile = null;
+  ballActive = false;
+  serveTossed = false;
+  player.reset();
+  ai.reset();
+  if (mode2v2) { ally.reset(); ai2.reset(); placeTeams(); }
+  touchLock.t = 0;
+  ball.reset();
+  hcState = null;
+  updateCamera(true);
+  ai.serveDelayTimer = DIFFICULTY[difficulty].serveDelay;
+  state = 'serving';
+  updateButtonLabels();
+}
+
+// ============ PLAYER CONTROL ============
+function updatePlayerControls() {
+  if (state !== 'playing' && state !== 'serving') {
+    player.vx = 0;
+    return;
+  }
+  if (player.stunT > 0) { player.vx = 0; pressed.a = pressed.b = pressed.c = pressed.jump = false; return; }
+  let moveDir = 0;
+  if (input.left) moveDir -= 1;
+  if (input.right) moveDir += 1;
+  if (joystickActive) moveDir = joystickDir;
+  const sgn = Math.abs(moveDir) > 0.08 ? Math.sign(moveDir) : 0;
+  if (sgn !== 0 && sgn !== player.lastDir) {
+    player.boost = 1;
+    if (player.onGround) spawnParticles(player.x, GROUND_Y, '#e0c080', 3, 1.2);
+  }
+  player.lastDir = sgn;
+  player.boost *= 0.86;
+  let spd = player.passive === 'speed' ? 1.4 : (player.passive === 'legend' ? 1.3 : 1);
+if (player.slowTimer > 0) spd *= 0.5;
+if (giantOn(player)) spd *= 0.5;
+if (colossalOn(player)) spd *= 0.25;
+if (modeIs('lunar')) spd *= 0.75;
+player.vx = moveDir * (3.5 + player.boost * 2.8) * spd;
+  if (state !== 'playing' && server !== player.side) return; // no saque do outro: só anda
+
+  // mergulho em andamento: dash no chão; se alcançar a bola, levanta 20% mais alto
+  if (player.diveTimer > 0) {
+    player.vx = player.diveDir * (3 + 7 * player.diveTimer / DIVE_FRAMES) * (player.passive === 'dive' ? 1.4 : 1) * (giantOn(player) ? 0.5 : 1);
+    pressed.jump = false;
+    if (Math.random() < 0.6) spawnParticles(player.x - player.diveDir * 6, GROUND_Y, '#e0c080', 1, 1.2);
+    if (!player.diveHit && player.hitCooldown === 0 && ballActive && ballOnSide(player.side) && ballInRange(player, 16)) {
+      if (doLift(player, DIVE_LIFT)) {
+        player.diveHit = true;
+        spawnParticles(ball.x, ball.y, '#c9a8ff', 10, 3);
+      }
+    }
+  }
+
+  if (pressed.jump) {
+    player.jump();
+    pressed.jump = false;
+  }
+
+  if (state === 'serving' && server === player.side) {
+    if (pressed.a) {
+      pressed.a = false;
+      if (serveTossed && ballActive && !player.onGround) {
+        // Corte do saque: A no ar sempre corta (ativa o Corte Quebra-bloqueio), nunca vira saque normal
+        if (ballInRange(player, 40) && doSpike(player, true)) { state = 'playing'; serveTossed = false; }
+      } else if (doServe(player)) {
+        state = 'playing';
+        serveTossed = false;
+      }
+    }
+    if (pressed.b) {
+      pressed.b = false;
+      if (!ballActive) {
+        ballActive = true;
+        serveTossed = true;
+        ball.vy = -9.5;
+        ball.vx = 0.5;
+        if (player.active === 'lift' && player.effectTimer > 0) {   // Levante Zero Gravidade: no saque, ativado pelo B
+          ball.slowMo = true; player.effectTimer = 0;
+          spawnParticles(ball.x, ball.y, '#00ffff', 16, 3);
+        }
+      }
+    }
+    // C no ar: Toque Voador = botão de Saque funcionando no ar
+    if (pressed.c) {
+      pressed.c = false;
+      if (!player.onGround && doServe(player)) {
+        state = 'playing';
+        serveTossed = false;
+      }
+    }
+    return;
+  }
+
+  // A: no chão = toque; no ar = cortar
+  if (pressed.a) {
+    pressed.a = false;
+    if (!player.onGround) {
+      if (ballInRange(player, 16)) doSpike(player);
+    } else {
+      if (ballInRange(player, 14) && doBump(player, moveDir) && modeIs('frenetic')) { ball.vx *= 1.2; ball.vy *= 1.2; }   // Frenético: cada toque A no chão +20%
+    }
+  }
+  // C: no chão = mergulho; no ar = toque voador (o toque/saque do chão, só que no ar)
+  if (pressed.c) {
+    pressed.c = false;
+    if (!player.onGround) {
+      if (ballInRange(player, 14)) doBump(player, moveDir);
+    } else if (player.diveTimer === 0 && player.diveCd === 0 && !colossalOn(player)) {   // Colossal: sem mergulho
+      let d = Math.abs(moveDir) > 0.08 ? Math.sign(moveDir) : 0;
+      if (!d) d = ballActive ? (Math.sign(ball.x - player.x) || 1) : 1;
+      player.diveDir = d;
+      player.diveTimer = DIVE_FRAMES;
+      player.diveCd = DIVE_FRAMES + 16;
+      player.diveHit = false;
+      playSound('jump');
+      spawnParticles(player.x, GROUND_Y, '#e0c080', 8, 2);
+    }
+  }
+  // levante em carga: a bola fica parada e o levante ativa no contato (como a ativação do mergulho)
+  if (player.liftCharge > 0) {
+    if (!ballActive || !ballInRange(player, 16, 1.1) || state !== 'playing') {
+      player.liftCharge = 0; ball.gravMul = 1;
+    } else {
+      ball.vx = 0; ball.vy = 0; ball.spin = 0; ball.gravMul = 0;
+      if (--player.liftCharge === 0) { ball.gravMul = 1; doLift(player); }
+    }
+  }
+  // B: no chão = levantar; no ar = bloquear
+  if (pressed.b) {
+    pressed.b = false;
+    if (!player.onGround) {
+      if (!doBlock(player)) {
+        if (ballInRange(player, 2)) doBounce(player);
+      }
+    } else {
+      if (ballInRange(player, 16, 1.1) && player.hitCooldown === 0 && !locked(player)) player.liftCharge = 6;
+    }
+  }
+
+  const ownLift = rally.length > 0 && rally[rally.length - 1].who === player && rally[rally.length - 1].type === 'lift';
+  if (player.hitCooldown === 0 && ballActive && player.diveTimer === 0 && !locked(player) && !ownLift && !(player.liftCharge > 0) && player.onGround) {
+    const dx = Math.abs(ball.x - player.x);
+    const dy = Math.abs(ball.y - (player.y - 20));
+    if (dx < 14 && dy < 26) {
+      if (player.onGround) doBump(player, moveDir); else doBounce(player);
+    }
+  }
+}
+
+// ============ AI ============
+function isHard() { return ['hard', 'hardcore'].includes(difficulty); }
+
+function freshMem() {
+  return {
+    losses:0, wins:0, hotX:0, hotN:0, attackLoss:0, flash:0,
+    rounds:0, spikes:0, blocks:0, touchWins:0, style:null,   // estilo do jogador (oculto)
+    pAtk:[], aBad:[],            // ao perder: posição do jogador / da IA
+    aGood:[], weak:[], winLand:[], winSpikes:0, winLobs:0,  // ao ganhar (difícil e hardcore)
+    aActWin:{}, aActLoss:{},     // hardcore: ações da IA em pontos ganhos / perdidos
+    trans:{}, moveLand:{}, recentMoves:[]                    // hardcore: padrões do jogador
+  };
+}
+let mems = [freshMem(), freshMem()];   // mems[1]: IA inimiga sobre o time do jogador; mems[0]: IA colega sobre os inimigos
+let aiMem = mems[1];
+function resetAiMem() { mems = [freshMem(), freshMem()]; aiMem = mems[1]; }
+const rally = [];
+let hcState = null;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function memPush(arr, v) { arr.push(v); if (arr.length > 8) arr.shift(); }
+function recentAvg(arr) {
+  if (!arr.length) return null;
+  const l = arr.slice(-6);
+  return l.reduce((a, b) => a + b, 0) / l.length;
+}
+
+const TRACKED = ['spike', 'block', 'serve', 'bump'];
+function isTracked(t) { return TRACKED.indexOf(t.type) >= 0; }
+function zoneOf(x) { const d = Math.abs(x - NET_X); return d < 70 ? 'N' : (d < 150 ? 'M' : 'F'); }
+function moveKey(t) { return t.type + '@' + zoneOf(t.x); }
+
+// registra cada toque do rally
+// Poder de uso único: dispara no PRIMEIRO toque feito enquanto ele está ativo (5s)
+function applyPowerOnTouch(p, type) {
+  if (p.effectTimer <= 0) return;
+  if (p.active === 'serve') {                       // Saque Explosivo: primeiro toque/saque
+    ball.fastMo = true; p.effectTimer = 0;
+    spawnParticles(ball.x, ball.y, '#ff9a3c', 20, 5);
+  } else if (p.active === 'lift' && type === 'lift') { // Levante Zero Gravidade: primeiro levante
+    ball.slowMo = true; p.effectTimer = 0;
+    spawnParticles(ball.x, ball.y, '#00ffff', 16, 3);
+  } else if (p.active === 'spike' && type === 'spike') { // Corte quebra-bloqueio: primeiro corte
+    ball.ignoreBlock = true; p.effectTimer = 0;
+    spawnParticles(ball.x, ball.y, '#ff0000', 20, 5);
+  }
+}
+function logTouch(p, type) {
+  if (online.inGame && online.role === 'host') online.evq.push({ k: type, s: p.side, x: ball.x, y: ball.y });
+  ball.liftSlow = type === 'lift';   // levante: bola sobe e desce 15% mais lenta
+  ball.rw = 0;
+  // Míssil Balístico: o oponente que pega a bola armada (mergulho, levante, toque/saque) faz ela explodir e o empurra
+  if (ball.missile && p.side !== ball.missile.side && ['bounce', 'lift', 'bump', 'serve', 'spike', 'block', 'place'].includes(type)) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    spawnParticles(ball.x, ball.y, '#ff8a2a', 24, 4);
+    spawnParticles(ball.x, ball.y, '#222222', 10, 3);
+    camera.shake = 6; camera.shakeMag = 3;
+    const push = type === 'spike' ? 130 : 45;   // corte empurra muito mais; os outros toques seguem com 45
+    p.x = clamp(p.x + dir * push, MOVE_L, MOVE_R);
+    playSound('jump');
+    ball.vx *= 0.65; ball.vy *= 0.65;   // explosão desacelera a bola em 35%
+    ball.missile = null;
+  }
+  // Míssil Balístico: quem tem a hab tem 50% de chance de deixar a bola preta, com rastro de fogo e 50% mais rápida
+  if (p.passive === 'missile' && ['serve', 'bump', 'bounce', 'lift'].includes(type) && !ball.missile && Math.random() < 0.5) {
+    ball.missile = { side: p.side };
+    ball.vx *= 1.05; ball.vy *= 1.05;
+    spawnParticles(ball.x, ball.y, '#ff8a2a', 12, 3);
+  }
+  ball.slowMo = false; ball.fastMo = false; ball.ignoreBlock = false; // todo toque novo limpa os efeitos da bola
+  if (modeIs('lunar')) { ball.vx *= 0.85; ball.vy *= 0.85; }   // Gravidade Lunar: força da bola 15% mais lenta
+  if (modeIs('frenetic')) { ball.frenTouches = (ball.frenTouches || 0) + 1; ball.trailMax = Math.min(60, 8 + 6 * Math.floor(ball.frenTouches / 2)); }   // rastro cresce a cada 2 toques
+  applyPowerOnTouch(p, type);
+  if (p.passive === 'touch' && type === 'spike') { ball.vx *= 1.4; ball.vy *= 1.4; } // +40% velocidade do toque (cortes)
+  if (p.passive === 'legend' && ['serve', 'spike', 'bump', 'bounce'].includes(type)) { ball.vx *= 1.3; ball.vy *= 1.3; } // Lenda: +30% força
+  if (giantOn(p) && ['serve', 'spike', 'bump', 'bounce', 'block', 'lift'].includes(type)) { ball.vx *= 1.5; ball.vy *= 1.5; } // Gigantismo: +50% força
+  if (colossalOn(p) && ['serve', 'spike', 'bump', 'bounce', 'block', 'lift'].includes(type)) { ball.vx *= 2; ball.vy *= 2; }   // Colossal: 2x força
+  if (p.passive === 'destr' && type === 'spike') { ball.vx *= 3; ball.vy *= 3; }   // Força Destrutiva: corte 3x
+  // REGRA DOS 3 TOQUES
+  if (type === 'block') {
+    touches[p.side] = 0; 
+  } else {
+    touches[p.side]++;
+  }
+
+  if (touches[p.side] > 3) {
+    const winSide = 1 - p.side; 
+    state = 'pointEnd';
+    pointTimer = 70;
+    scores[winSide]++;
+    updateHUD();
+    ballActive = false;
+    playSound('score');
+    
+    if (scores[winSide] >= 7) {
+      setsWon[winSide]++;
+      updateHUD();
+      if (setsWon[winSide] >= setsToWin) {
+        endMatch(winSide);
+      } else {
+        scores = [0, 0];
+        updateHUD();
+        pointTimer = 110;
+      }
+    }
+    return; 
+  }
+
+  // REGISTRO DO TOQUE (Aqui estava a duplicação)
+  const o = oppsOf(p.side)[0];
+  const t = { side: p.side, type: type, x: p.x, ox: o.x, who: p };
+  rally.push(t);
+  
+  ball.gravMul = type === 'lift' ? 0.45 : 1;
+  touchLock.side = p.side; touchLock.who = p; touchLock.t = 14;
+  if (p.role === 'sup' && type === 'lift') p.altDive = !p.altDive; 
+  if (mode2v2) rollCoop();
+  
+  if (p.side === 0 || mode2v2) {
+    const m = mems[1 - p.side]; 
+    if (type === 'spike') m.spikes++;
+    else if (type === 'block') m.blocks++;
+    if (isTracked(t)) memPush(m.recentMoves, moveKey(t));
+  }
+}
+
+function lastTouch(side) {
+  for (let i = rally.length - 1; i >= 0; i--) if (rally[i].side === side) return rally[i];
+  return null;
+}
+// n=0 último, n=1 penúltimo, n=2 antepenúltimo (corte, bloqueio ou saque)
+function penTouch(side, n) {
+  const l = rally.filter(t => t.side === side && isTracked(t));
+  if (!l.length) return null;
+  if (l.length > n) return l[l.length - 1 - n];
+  return n === 1 ? l[l.length - 1] : null;
+}
+
+// estilo de jogo do jogador: cortador, tocador ou bloqueador
+function classifyStyle() {
+  const c = [['cutter', aiMem.spikes], ['toucher', aiMem.touchWins], ['blocker', aiMem.blocks]];
+  const m = Math.max(aiMem.spikes, aiMem.touchWins, aiMem.blocks);
+  if (m === 0) return aiMem.style;
+  const top = c.filter(e => e[1] === m);
+  return top.length === 1 ? top[0][0] : aiMem.style;
+}
+
+// aprendizado do time 'my' (a IA) sobre o time adversário; usa aiMem/difficulty do contexto
+function learnFor(my, scoringSide) {
+  const opp = 1 - my;
+  const oppWon = scoringSide === opp;
+  const hc = difficulty === 'hardcore';
+  aiMem.rounds++;
+  if (oppWon) {
+    aiMem.losses++;
+    if (!pointOut) {
+      aiMem.hotX = (aiMem.hotX * aiMem.hotN + ball.x) / (aiMem.hotN + 1);
+      aiMem.hotN++;
+    }
+    if (Math.abs(ball.vx) > 5.2) aiMem.attackLoss++;
+    aiMem.flash = 80;
+  } else {
+    aiMem.wins++;
+  }
+  if (difficulty === 'easy') return;
+
+  const lastP = lastTouch(opp);
+  if (oppWon && lastP && (lastP.type === 'bump' || lastP.type === 'lift' || lastP.type === 'bounce')) aiMem.touchWins++;
+
+  const pT = penTouch(opp, 1), aT = penTouch(my, 1);
+  if (oppWon) {
+    if (pT) memPush(aiMem.pAtk, pT.x);
+    if (aT) memPush(aiMem.aBad, aT.x);
+  } else if (isHard()) {
+    if (aT) memPush(aiMem.aGood, aT.x);
+    if (pT) memPush(aiMem.weak, pT.x);
+    if (!pointOut) memPush(aiMem.winLand, ball.x);
+    const lastA = lastTouch(my);
+    if (lastA && lastA.type === 'spike') aiMem.winSpikes++; else aiMem.winLobs++;
+  }
+
+  if (hc) {
+    const pA = penTouch(opp, 2), aA = penTouch(my, 2);
+    if (oppWon) {
+      if (pA) memPush(aiMem.pAtk, pA.x);
+      if (aA) memPush(aiMem.aBad, aA.x);
+    } else {
+      if (aA) memPush(aiMem.aGood, aA.x);
+      if (pA) memPush(aiMem.weak, pA.x);
+    }
+    const bucket = oppWon ? aiMem.aActLoss : aiMem.aActWin;
+    [aT, aA].forEach(t => { if (t) bucket[t.type] = (bucket[t.type] || 0) + 1; });
+    const seq = rally.filter(t => t.side === opp);
+    for (let i = 1; i < seq.length; i++) {
+      const row = aiMem.trans[seq[i - 1].type] || (aiMem.trans[seq[i - 1].type] = {});
+      row[seq[i].type] = (row[seq[i].type] || 0) + 1;
+    }
+    const lt = penTouch(opp, 0);
+    if (oppWon && lt && !pointOut) {
+      const k = moveKey(lt);
+      memPush(aiMem.moveLand[k] || (aiMem.moveLand[k] = []), ball.x);
+    }
+  }
+  if (aiMem.rounds >= 2) aiMem.style = classifyStyle();
+}
+
+// contexto do agente: de que lado joga, com a memória e a dificuldade dele
+let curSide = 1;
+function withCtx(side, diffKey, fn) {
+  const sd = difficulty, sm = aiMem, ss = curSide;
+  curSide = side; aiMem = mems[side];
+  if (diffKey) difficulty = diffKey;
+  try { fn(); } finally { difficulty = sd; aiMem = sm; curSide = ss; }
+}
+
+// chamada a cada ponto
+function aiLearn(scoringSide) {
+  withCtx(1, null, () => learnFor(1, scoringSide));
+  if (mode2v2) withCtx(0, allyDifficulty, () => learnFor(0, scoringSide));
+}
+
+// análise ao vivo (hardcore): trajetória antepenúltimo -> penúltimo -> último e movimento repetido
+function hcAnalysis() {
+  const opp = 1 - curSide;
+  const all = rally.filter(t => t.side === opp);
+  const tr = all.filter(isTracked);
+  const last = all.length ? all[all.length - 1] : null;
+  let predX = null;
+  const t3 = tr.slice(-3);
+  if (t3.length === 3) {
+    const v1 = t3[1].x - t3[0].x, v2 = t3[2].x - t3[1].x;
+    predX = t3[2].x + (v1 + v2) / 2 + (v2 - v1) * 0.5;
+  } else if (t3.length === 2) predX = t3[1].x + (t3[1].x - t3[0].x);
+  else if (t3.length === 1) predX = t3[0].x;
+  if (predX !== null) predX = opp === 0 ? clamp(predX, MOVE_L, NET_X - 12) : clamp(predX, NET_X + 12, MOVE_R);
+
+  let predType = null;
+  if (last && aiMem.trans[last.type]) {
+    let best = 0;
+    for (const k in aiMem.trans[last.type]) {
+      if (aiMem.trans[last.type][k] > best) { best = aiMem.trans[last.type][k]; predType = k; }
+    }
+  }
+  let rep = null, repN = 0;
+  if (tr.length) {
+    const key = moveKey(tr[tr.length - 1]);
+    const n = aiMem.recentMoves.slice(-5).filter(m => m === key).length;
+    if (n >= 2) { rep = key; repN = n; }
+  }
+  return { predX: predX, predType: predType, rep: rep, repN: repN };
+}
+function counterType() { return hcState && hcState.rep ? hcState.rep.split('@')[0] : null; }
+
+// A IA aprende com pontos perdidos (e, no difícil e hardcore, também com os ganhos)
+function aiAdapt() {
+  return Math.min(aiMem.losses * 0.06 + (isHard() ? aiMem.wins * 0.02 : 0), 0.45);
+}
+
+function aiCfg() {
+  const b = DIFFICULTY[difficulty], ad = aiAdapt();
+  const atkShare = aiMem.losses ? aiMem.attackLoss / aiMem.losses : 0;
+  const style = difficulty === 'easy' ? null : aiMem.style;
+  const sFx = isHard() ? 1 : 0.6;
+  let attack = Math.min(1, b.attack + ad * 0.4);
+  if (isHard()) attack = Math.min(1, attack + clamp((aiMem.winSpikes - aiMem.winLobs) * 0.03, 0, 0.15));
+  if (difficulty === 'hardcore') {
+    const sw = aiMem.aActWin.spike || 0, sl = aiMem.aActLoss.spike || 0;
+    attack = clamp(attack + ((sw + 1) / (sw + sl + 2) - 0.5) * 0.2, 0, 1);
+  }
+  return {
+    speed: b.speed * (1 + ad * 0.5),
+    reaction: Math.max(1, Math.round(b.reaction * (1 - ad * 0.6))),
+    prediction: Math.min(1, b.prediction + ad * 0.3),
+    attack: attack,
+    jump: Math.min(1, b.jump + ad * 0.3),
+    serveDelay: b.serveDelay,
+    error: b.error * (1 - ad),
+    aim: b.aim > 0 ? Math.min(1, b.aim + ad * 0.5) : 0,
+    block: b.block > 0 ? Math.min(1, b.block + ad * 0.4 + atkShare * 0.2) : 0,
+    reach: b.reach + (style === 'cutter' ? 6 * sFx : 0),
+    style: style, sFx: sFx
+  };
+}
+
+// posição de descanso, moldada pelo que a IA já viu (calculada como distância da rede, no próprio campo)
+function aiHome(cfg, a) {
+  const sg = a.side === 1 ? 1 : -1, half = halfCourt();
+  const U = x => (x - NET_X) * sg;
+  let h = 100;
+  const pa = recentAvg(aiMem.pAtk);
+  if (pa !== null) h = 60 + Math.abs(pa - NET_X) * 0.5;
+  if (aiMem.hotN > 0) h += (U(aiMem.hotX) - h) * 0.4;
+  const bad = recentAvg(aiMem.aBad);
+  if (bad !== null) { const ub = U(bad); if (Math.abs(h - ub) < 35) h += h > ub ? 28 : -28; }
+  if (isHard()) {
+    const good = recentAvg(aiMem.aGood);
+    if (good !== null) h += (U(good) - h) * 0.4;
+  }
+  if (cfg.style === 'toucher') h += (half - 45 - h) * 0.6 * cfg.sFx;
+  else if (cfg.style === 'blocker' && oppsOf(a.side).some(o => Math.abs(o.x - NET_X) < 70)) h += (105 - h) * cfg.sFx;
+  if (difficulty === 'hardcore' && hcState && hcState.rep && aiMem.moveLand[hcState.rep]) {
+    const ml = recentAvg(aiMem.moveLand[hcState.rep]);
+    if (ml !== null) h += (U(ml) - h) * 0.7;      // vai onde o movimento repetido costuma cair
+  }
+  if (a.anchor !== undefined) h = a.anchor * half + (h - 100) * (a.role === 'sup' ? 0.15 : 0.35);   // IA colega: faixa da personalidade
+  if (a.role === 'def') h += Math.sin(a.anim.t * 0.035) * 0.14 * half;                           // Defensora: patrulha o fundo
+  else h += (a.homeShift || 0) * half;                                  // dupla inimiga: uma na frente, outra atrás
+  return NET_X + clamp(h, 30, half - 15) * sg;
+}
+function homeX(cfg, a, smart) {
+  if (smart) return aiHome(cfg, a);
+  const sg = a.side === 1 ? 1 : -1, half = halfCourt();
+  return NET_X + sg * (a.anchor !== undefined ? a.anchor * half + (a.role === 'def' ? Math.sin(a.anim.t * 0.035) * 0.14 * half : 0) : 100 + (a.homeShift || 0) * half);
+}
+
+// simula um chute (mesma física da bola); devolve onde cai, ou null se bate na rede/fora
+// quantos frames a bola levaria para cair a partir daqui (usado no rewind da Mira)
+function flightFrames(x, y, vx, vy) {
+  for (let i = 0; i < 300; i++) {
+    vy += ballG() * (ball.gravMul || 1); x += vx; y += vy;
+    if (y + BALL_R >= GROUND_Y || x < 0 || x > WW) return i;
+  }
+  return 300;
+}
+function simShot(x, y, vx, vy) {
+  const side = x > NET_X ? 1 : -1;
+  if (modeIs('lunar')) { vx *= 0.85; vy *= 0.85; }
+  let crossed = false;
+  for (let i = 0; i < 260; i++) {
+    vx *= 0.992; vy += ballG(); x += vx; y += vy;
+    if (Math.abs(x - NET_X) < NET_W / 2 + BALL_R && y + BALL_R > NET_TOP) return null;
+    if (!crossed && ((side > 0 && x < NET_X) || (side < 0 && x > NET_X))) crossed = true;
+    if (x < BALL_R || x > WW - BALL_R) return null;
+    if (y + BALL_R >= GROUND_Y) return crossed ? { x: x, t: i } : null;
+  }
+  return null;
+}
+
+function aiPlanShot(tx, vyMin, vyMax, side) {
+  const dir = side === 1 ? -1 : 1;
+  let best = null, bestScore = 1e9;
+  for (let vy = vyMin; vy <= vyMax; vy += 1) {
+    for (let vx = 2.5; vx <= 11; vx += 0.5) {
+      const r = simShot(ball.x, ball.y, dir * vx, vy);
+      if (!r || r.x < COURT_LEFT + 6 || r.x > COURT_RIGHT - 6) continue;
+      const score = Math.abs(r.x - tx) + r.t * 0.4;
+      if (score < bestScore) { bestScore = score; best = { vx: dir * vx, vy: vy }; }
+    }
+  }
+  return best;
+}
+
+function doPlaced(p, shot, spike) {
+  ball.vx = shot.vx; ball.vy = shot.vy; ball.spin = 0;
+  ball.lastHitBy = p.side;
+  logTouch(p, spike ? 'spike' : 'place');
+  ballActive = true;
+  p.hitCooldown = 20;
+  if (spike) {
+    p.anim.spikeTimer = 15;
+    playSound('spike');
+    spawnParticles(ball.x, ball.y, '#ff8800', 12, 4);
+    camera.shake = 8; camera.shakeMag = 3;
+  } else {
+    p.anim.liftTimer = 12;
+    playSound('hit');
+    spawnParticles(ball.x, ball.y, '#ffffaa', 6, 2);
+    camera.shake = 3; camera.shakeMag = 1;
+  }
+}
+
+// IA colega: bump/lift/etc. escolhidos pela personalidade (role: def, sup, off); inimigos: role = null
+function aiBasicHit(cfg, a, role) {
+  const airborne = !a.onGround;
+  const ballHigh = ball.y < NET_TOP + 35;
+  const nearNet = Math.abs(a.x - NET_X) < 60;
+  if (role === 'def') { doBump(a, 0); return; }
+  if (role === 'sup') { if (doLift(a)) aimLift(a, supTarget()); return; }
+  if (airborne) {
+    if (ballHigh && nearNet && (role === 'off' || Math.random() < 0.7)) {
+      if (!doBlock(a)) { if (role === 'off' || Math.random() < cfg.attack) doSpike(a); else doBounce(a); }
+    } else if (ball.y < GROUND_Y - 35) {
+      if (role === 'off' || Math.random() < cfg.attack) doSpike(a); else doBounce(a);
+    } else doBounce(a);
+  } else {
+    if (role === 'off') { doBounce(a); return; }
+    if (ball.vy > 0 && ball.y > NET_TOP - 20) doLift(a);
+    else if (Math.random() < cfg.attack * 0.3) doLift(a);
+    else doBounce(a);
+  }
+}
+
+function aiSmartHit(cfg, a, role) {
+  const side = a.side, opp = 1 - side, sg = side === 1 ? 1 : -1, half = halfCourt();
+  const hard = isHard();
+  const hc = difficulty === 'hardcore';
+  const ct = hc ? counterType() : null;
+  const airborne = !a.onGround;
+  const nearNet = Math.abs(a.x - NET_X) < 60;
+  const opps = oppsOf(side);
+  const pNear = opps.some(o => Math.abs(o.x - NET_X) < 70);
+  const oxs = opps.map(o => o.x);
+  if (hc && hcState && hcState.predX !== null) {   // posição prevista (hardcore) no lugar da mais próxima
+    let bi = 0;
+    oxs.forEach((x, i) => { if (Math.abs(x - hcState.predX) < Math.abs(oxs[bi] - hcState.predX)) bi = i; });
+    oxs[bi] = hcState.predX;
+  }
+
+  // bloqueio (contra Cortador, ou quando você repete cortes, a IA fica no chão)
+  let bp = cfg.block * (cfg.style === 'cutter' ? 1 - cfg.sFx : 1);
+  if (ct === 'spike') bp = 0;
+  if (role === 'off') bp = Math.max(bp, 0.9);
+  else if (role === 'def' || role === 'sup') bp = 0;
+  if (airborne && nearNet && ball.vx * sg > 0 && ball.lastHitBy === opp && ball.y < NET_TOP + 15 && Math.random() < bp) {
+    if (doBlock(a)) return;
+  }
+
+  let atk = cfg.attack;
+  let deep = false;
+  if (cfg.style === 'blocker') {
+    if (pNear && Math.random() < cfg.sFx) { atk = 0; deep = true; }
+    else if (!pNear) atk = Math.min(1, atk + 0.3 * cfg.sFx);
+  } else if (cfg.style === 'toucher' && nearNet) {
+    atk = Math.min(1, atk + 0.25 * cfg.sFx);
+  }
+  // contra o movimento que você repete
+  if (ct === 'block') { atk = 0; deep = true; }
+  else if (ct === 'bump' || ct === 'serve') atk = 1;
+  const weak = recentAvg(aiMem.weak);
+  if (hard && weak !== null && opps.some(o => Math.abs(o.x - weak) < 35)) atk = Math.min(1, atk + 0.2);
+  const coop = mode2v2 && side === 1 && coopOn;
+  const mate = matesOf(a)[0];
+  if (!role && coop && stageOf(side) >= 1) atk = 1;                       // dupla em equipe: o 2º toque é ataque
+  if (role === 'off') atk = 1; else if (role === 'def' || role === 'sup') atk = 0;
+
+  // alvo: o ponto do campo adversário mais longe de todos os adversários
+  const cands = deep ? [half - 25] : (opps.length > 1 ? [25, half / 2, half - 25] : [25, half - 25]);
+  let tu = cands[0], bestD = -1;
+  for (const c of cands) {
+    const d = Math.min.apply(null, oxs.map(x => Math.abs(Math.abs(x - NET_X) - c)));
+    if (d > bestD) { bestD = d; tu = c; }
+  }
+  let tx = NET_X - sg * tu;
+  tx += (Math.random() - 0.5) * 50 * (1 - cfg.aim * 0.5);
+  const wl = recentAvg(aiMem.winLand);
+  if (hard && wl !== null && !deep) tx = tx * 0.5 + wl * 0.5;
+  tx = side === 1 ? clamp(tx, COURT_LEFT + 10, NET_X - 15) : clamp(tx, NET_X + 15, COURT_RIGHT - 10);
+
+  // dupla inimiga em equipe: quem recebe levanta para o parceiro atacar
+  if (!role && coop && mate && stageOf(side) === 0 && Math.abs(mate.x - NET_X) < half * 0.6 && Math.random() < 0.85) {
+    if (doLift(a)) { aimLift(a, teamSetX(a, mate)); return; }
+  }
+  // Suporte: levanta para o jogador e espera (só devolve sozinha depois de 3 toques seguidos)
+  if (role === 'sup' && stageOf(side) < 3) { if (doLift(a)) aimLift(a, supTarget()); return; }
+  if (airborne) {
+    let shot = Math.random() < atk ? aiPlanShot(tx, -2, 9, side) : null;
+    if (shot) { doPlaced(a, shot, true); return; }
+    shot = aiPlanShot(tx, -15, -3, side);
+    if (shot) { doPlaced(a, shot, false); return; }
+    if (role === 'def') doBump(a, 0); else doBounce(a);
+  } else {
+    const shot = aiPlanShot(tx, -15, -4, side);
+    if (shot) doPlaced(a, shot, false);
+    else if (role === 'def') doBump(a, 0); else doLift(a);
+  }
+}
+
+// quem vai à bola: o mais perto de onde ela cai (a personalidade dá uma vantagem em cada fase do rally)
+const ROLE_RCV = { def: 90, sup: 35, off: 0 };    // bola vinda do adversário
+const ROLE_ATK = { def: 0, sup: 25, off: 80 };    // bola já tocada pelo time
+function chaserIs(a, landX, mates) {
+  const stage = stageOf(a.side);
+  const tail = rally.length ? rally[rally.length - 1] : null;
+  const coop = mode2v2 && a.side === 1 && coopOn;
+  const lowBall = ball.y > GROUND_Y - 80 && ball.vy > 0;
+  const score = q => {
+    let sc = Math.abs(landX - q.x);
+    if (q.role) sc -= stage === 0 ? ROLE_RCV[q.role] : ROLE_ATK[q.role];
+    if (coop && q.tRole) sc -= stage === 0 ? (q.tRole === 'rcv' ? 40 : 0) : (q.tRole === 'att' ? 80 : 0);
+    if (q === player && !q.onGround && Math.abs(ball.x - q.x) < 80) sc -= 120;   // jogador no ar: a bola é dele
+    if (q.hitCooldown > 0 || locked(q)) sc += 60;
+    // Suporte espera o jogador jogar a bola que ela levantou; só salva se ele não chega a tempo
+    if (q.role === 'sup' && tail && tail.side === q.side && tail.who === q) {
+      const save = lowBall && Math.abs(landX - player.x) > 55;
+      if (!save) sc += 999;
+    }
+    return sc;
+  };
+  const mine = score(a);
+  return mates.every(m => { const o = score(m); return mine < o || (mine === o && a.slotId < m.slotId); });
+}
+
+function startDive(a, d) {
+  a.diveDir = d;
+  a.diveTimer = DIVE_FRAMES;
+  a.diveCd = DIVE_FRAMES + 16;
+  a.diveHit = false;
+  playSound('jump');
+  spawnParticles(a.x, GROUND_Y, '#e0c080', 18, 4);
+}
+
+function updateAI(a) {
+  if (a.stunT > 0) { a.vx = 0; return; }
+  const side = a.side, opp = 1 - side, sg = side === 1 ? 1 : -1;
+  const cfg = aiCfg();
+  const smart = cfg.aim > 0;
+  const hc = difficulty === 'hardcore';
+  hcState = hc ? hcAnalysis() : null;
+  const ct = hc ? counterType() : null;
+  const opps = oppsOf(side);
+  const mates = matesOf(a);
+  const coopE = mode2v2 && side === 1 && coopOn;            // dupla inimiga jogando em equipe agora
+  const teamPlay = mode2v2 && (!!a.role || coopE);           // pré-posicionamento e cobertura
+  const predSpikeNear = hc && hcState.predType === 'spike' && hcState.predX !== null &&
+                        Math.abs(hcState.predX - NET_X) < 90;
+  const oppAirNear = d => opps.some(o => !o.onGround && Math.abs(o.x - NET_X) < d);
+  const lo = side === 1 ? NET_X + 20 : COURT_LEFT + 10;
+  const hi = side === 1 ? COURT_RIGHT - 10 : NET_X - 20;
+  const stage = stageOf(side);
+
+  // campo maior: bola que vai cair fora depois do toque adversário, a IA deixa cair
+  let letFall = false;
+  if (smart && fieldScale > 1 && ballActive && ballOnSide(side) && ball.lastHitBy === opp) {
+    const lp = predictBallX(1);
+    letFall = side === 1 ? lp > COURT_RIGHT + 6 : lp < COURT_LEFT - 6;
+  }
+
+  if (state === 'serving' && server === 1 && a === ai) {
+    a.serveDelayTimer--;
+    if (a.serveDelayTimer <= 0) {
+      doServe(a);
+      if (smart) ball.vx *= 0.9 + Math.random() * 0.25;
+      state = 'playing';
+    }
+    a.vx = 0;
+    return;
+  }
+
+  if (state !== 'playing') { a.vx = 0; return; }
+
+  const selfish = mode2v2 && side === 1 && !coopOn;          // dupla inimiga descoordenada: os dois vão na bola
+  const offBlockSoon = a.role === 'off' && !ballOnSide(side) && stageOf(opp) >= 1 && ball.y < GROUND_Y - 60 && Math.abs(ball.x - NET_X) < 140;
+
+  a.aiTimer++;
+  if (a.aiTimer >= cfg.reaction) {
+    a.aiTimer = 0;
+    if (ballOnSide(side) && ballActive && !letFall) {
+      const lp = predictBallX(1);
+      a.chasing = mates.length === 0 || selfish || chaserIs(a, lp, mates);
+      if (a.chasing) {
+        const err = (Math.random() - 0.5) * 2 * cfg.error;
+        a.aiTargetX = clamp(aiSeePred(cfg) + err, lo, hi);
+      } else {
+        a.aiTargetX = a.role ? homeX(cfg, a, smart) : (coopE ? coverTarget(a, lp) : homeX(cfg, a, smart));
+      }
+} else if (ballOnSide(opp) && ballActive && ball.y > GROUND_Y - 150 && Math.abs(ball.x - NET_X) < 120) {
+  // CORREÇÃO: Se o jogador levantou a bola perto da rede, a IA vai pra rede bloquear
+  a.chasing = true;
+  a.aiTargetX = NET_X + sg * 30;
+} else if ((smart || a.role === 'off') && ballActive && a.blocker !== false &&
+           (oppAirNear(90) || predSpikeNear || offBlockSoon)) {
+      a.chasing = true;
+      const blockX = NET_X + sg * 32, floorX = NET_X + sg * 95;
+      const floor = cfg.style === 'cutter' || ct === 'spike';
+      a.aiTargetX = (floor && a.role !== 'off') ? blockX + (floorX - blockX) * (ct === 'spike' ? 1 : cfg.sFx) : blockX;
+    } else if (teamPlay && ballActive && a.role !== 'off' && ball.lastHitBy === opp && ball.vx * sg > 0) {
+      // bola vindo para o nosso lado: já se posiciona onde ela deve cair
+      const lp = predictBallX(1);
+      a.chasing = mates.length === 0 || chaserIs(a, lp, mates);
+      const err = (Math.random() - 0.5) * 2 * cfg.error;
+      a.aiTargetX = a.chasing ? clamp(aiSeePred(cfg) + err, lo, hi)
+                              : (a.role ? homeX(cfg, a, smart) : coverTarget(a, lp));
+    } else {
+      a.chasing = true;
+      a.aiTargetX = homeX(cfg, a, smart);
+    }
+  }
+
+  // IA colega: mantém distância do jogador quando os dois estão parados
+  if (a.role && !a.chasing && Math.abs(a.aiTargetX - player.x) < 40) {
+    a.aiTargetX = clamp(a.aiTargetX + (a.aiTargetX >= player.x ? 1 : -1) * 45, lo, hi);
+  }
+
+  const dx = a.aiTargetX - a.x;
+  const sdir = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
+  if (smart && sdir !== 0 && sdir !== a.lastDir) a.boost = 1;
+  a.lastDir = sdir;
+  a.boost *= 0.86;
+  let spd = a.passive === 'speed' ? 1.4 : (a.passive === 'legend' ? 1.3 : 1);
+if (a.slowTimer > 0) spd *= 0.5;
+if (giantOn(a)) spd *= 0.5;
+if (colossalOn(a)) spd *= 0.25;
+if (modeIs('lunar')) spd *= 0.75;
+a.vx = sdir * (cfg.speed + a.boost * (hc ? 3.4 : 2.4)) * spd;
+
+  // mergulho em andamento (IA Suporte): dash; se alcançar a bola, levanta 20% mais alto
+  if (a.diveTimer > 0) {
+    a.vx = a.diveDir * (3 + 7 * a.diveTimer / DIVE_FRAMES) * (a.passive === 'dive' ? 1.4 : 1) * (giantOn(a) ? 0.5 : 1);
+    if (Math.random() < 0.6) spawnParticles(a.x - a.diveDir * 6, GROUND_Y, '#e0c080', 1, 1.2);
+    if (!a.diveHit && a.hitCooldown === 0 && !locked(a) && ballActive && ballOnSide(side) && ballInRange(a, 16)) {
+      if (doLift(a, DIVE_LIFT)) {
+        a.diveHit = true;
+        aimLift(a, supTarget());
+        spawnParticles(ball.x, ball.y, '#c9a8ff', 10, 3);
+      }
+    }
+    return;
+  }
+  // Suporte: alterna mergulho e levante; mergulha em bola baixa, fora do alcance (ou na vez do mergulho)
+  if (a.role === 'sup' && a.onGround && a.diveCd === 0 && !colossalOn(a) && a.chasing && ballActive && ballOnSide(side) && !letFall &&
+      ball.vy > 0 && ball.y > GROUND_Y - (a.altDive ? 160 : 110)) {
+    const gap = predictBallX(1) - a.x;
+    const inReach = ballInRange(a, cfg.reach);
+    if (Math.abs(gap) > 22 && Math.abs(gap) < 140 && (a.altDive || !inReach) &&
+        Math.random() < (a.altDive ? 0.6 : Math.max(0.35, cfg.jump * 0.6))) startDive(a, Math.sign(gap));
+  }
+
+  if (ballActive && a.onGround) {
+    const attacker = a.role === 'off' || (coopE && stage >= 1);
+    if (ballOnSide(side) && !letFall) {
+      if (a.chasing) {
+        const high = ball.y < GROUND_Y - (smart ? 75 : 45);
+        const near = Math.abs(ball.x - a.x) < 50;
+        let jp = cfg.jump * (smart ? 0.5 : 0.35);
+        if (attacker) jp = Math.min(1, jp + 0.3);
+        else if (a.role === 'def') jp *= 0.8;                  // Defensora: salta para o Toque Voador
+        else if (a.role === 'sup') jp *= 0.3;
+        if (cfg.style === 'toucher' && Math.abs(a.x - NET_X) < 80) jp = Math.min(1, jp + 0.2 * cfg.sFx);
+        if (ct === 'bump' || ct === 'serve') jp = Math.min(1, jp + 0.25);
+        if (high && near && ball.vy > -1 && Math.random() < jp) a.jump();
+      }
+    } else if (offBlockSoon || (a.role === 'off' && oppAirNear(90))) {
+      // Ofensiva: salta cedo para bloquear quando o adversário vai atacar
+      if (Math.abs(a.x - NET_X) < 70 && Math.random() < 0.3) a.jump();
+    } else if (smart && a.blocker !== false && a.role !== 'def' && a.role !== 'sup' && oppAirNear(70) &&
+               ball.y < NET_TOP + 40 && Math.abs(a.x - NET_X) < 60) {
+      const bp = cfg.block * (cfg.style === 'cutter' ? 1 - cfg.sFx : 1) * (ct === 'spike' ? 0 : 1);
+      if (Math.random() < bp * 0.25) a.jump();
+    }
+  }
+
+  // o jogador está mais perto da bola e pronto para tocar: a IA colega deixa com ele
+  const humanTakes = !!a.role && player.hitCooldown === 0 && ballInRange(player, 10) &&
+                     Math.abs(ball.x - player.x) < Math.abs(ball.x - a.x) - 8;
+  if (ballActive && ballOnSide(side) && !letFall && (a.chasing || (a.role === 'off' && !a.onGround)) && !humanTakes &&
+      a.hitCooldown === 0 && !locked(a) && ballInRange(a, cfg.reach)) {
+    // quem vai atacar com a bola alta pula primeiro, para cortar no ar em vez de só devolver no chão
+    if ((a.role === 'off' || (coopE && stage >= 1)) && a.onGround && ball.y < GROUND_Y - 60 && ball.vy > -2 && Math.random() < 0.9) {
+      a.jump();
+    } else if (smart) aiSmartHit(cfg, a, a.role); else aiBasicHit(cfg, a, a.role);
+  }
+  // bloqueio na rede: bola ainda do lado de lá, colada na rede
+  const netBlocker = a.role === 'off' || (coopE && a.blocker === true);
+  if (netBlocker && !a.onGround && ballActive && !ballOnSide(side) && ball.lastHitBy === opp &&
+      Math.abs(ball.x - NET_X) < 45 && a.hitCooldown === 0 && !locked(a) && Math.random() < 0.85) {
+    doBlock(a);
+  }
+}
+
+function runAIs() {
+  if (online.on) { onlineRemoteControls(); return; }
+  withCtx(1, null, () => updateAI(ai));
+  if (mode2v2) {
+    withCtx(1, null, () => updateAI(ai2));
+    withCtx(0, allyDifficulty, () => updateAI(ally));
+  }
+}
+
+const PRED_CHANCE = { easy: 0, medium: 0.1, hard: 0.25, hardcore: 0.5 };   // chance de a IA prever onde a bola vai cair
+function aiSeePred(cfg) { return Math.random() < (PRED_CHANCE[difficulty] || 0) ? predictBallX(cfg.prediction) : ball.x; }
+function predictBallX(factor) {
+  let px = ball.x, py = ball.y, pvx = ball.vx, pvy = ball.vy;
+  const gm0 = ball.gravMul;
+  let steps = 0;
+  while (py < GROUND_Y && steps < 300) {
+    const prevPx = px;
+    pvy += ballG() * gm0;
+    pvx *= 0.992;
+    px += pvx;
+    py += pvy;
+    if (px < 0 || px > WW) pvx = -pvx * 0.7;
+    
+    // CORREÇÃO: Se a bola vai bater na rede na previsão, a IA já entende que ela não vai passar
+    const netLeft = NET_X - NET_W/2;
+    const netRight = NET_X + NET_W/2;
+    const crossedNet = (prevPx < NET_X) !== (px < NET_X);
+    if (py + BALL_R > NET_TOP && py - BALL_R < GROUND_Y && 
+        ((px + BALL_R > netLeft && px - BALL_R < netRight) || crossedNet)) {
+      return ball.x + (px - ball.x) * factor; 
+    }
+    steps++;
+  }
+  return ball.x + (px - ball.x) * factor;
+}
+// ============ UPDATE ============
+function updateGame() {
+  if (camera.shake > 0) camera.shake--;
+  if (outTimer > 0) outTimer--;
+
+  if (state === 'menu' || state === 'gameOver') return;
+
+  if (state === 'pointEnd') {
+    pointTimer--;
+    if (aiMem.flash > 0) aiMem.flash--;
+    if (pointTimer <= 0) startPoint();
+    activePlayers().forEach(q => { if (q.diveTimer > 0) { q.diveTimer = 0; q.vx = 0; } q.update(); });
+    updateParticles();
+    return;
+  }
+
+  if (state === 'serving' || state === 'playing') { 
+  // Controle de recarga e efeitos
+activePlayers().forEach(q => {
+  if ((state === 'playing' || state === 'serving') && q.cdTimer > 0) q.cdTimer--;
+  if (q.slowTimer > 0) q.slowTimer--;
+  if (q.effectTimer > 0) q.effectTimer--;
+  if (q.stunT > 0) q.stunT--;
+});
+// Tempestade: raio a cada 4,5s
+if (specialMode === 'storm' && (state === 'playing' || state === 'serving') && --lightCd <= 0) { lightCd = 270; strikeLightning(); }
+if (lightning && lightning.t > 0) lightning.t--;
+
+// IA usa o poder ativo de tempos em tempos
+activePlayers().forEach(q => { if (q !== player && q.cdMax > 0 && q.cdTimer === 0 && Math.random() < 0.003) usePower(q); });
+
+// Atualiza a barrinha do botão
+const prog = document.getElementById('y-progress');
+document.getElementById('btn-y').style.display = player.cdMax > 0 ? 'flex' : 'none';
+if (player.cdMax > 0) {
+  prog.style.height = ((1 - player.cdTimer / player.cdMax) * 100) + '%';
+  if (player.cdTimer === 0) document.getElementById('btn-y').classList.add('ready');
+  else document.getElementById('btn-y').classList.remove('ready');
+} else {
+  prog.style.height = '0%';
+}
+  // Zera os toques se a bola cruzou a rede
+if (ballActive && ball.lastHitBy !== -1) {
+  const side = ball.lastHitBy;
+  const isCrossing = (side === 0 && ball.x > NET_X) || (side === 1 && ball.x < NET_X);
+  if (isCrossing) {
+    touches[0] = 0;
+    touches[1] = 0;
+  }
+}
+    if (!ballActive) {
+      const s = getPlayerBySide(server);
+      ball.x = s.x + (s.side === 0 ? 15 : -15);
+      ball.y = s.y - PLAYER_H - 3;
+    }
+
+    updatePlayerControls();
+    runAIs();
+
+    activePlayers().forEach(q => q.update());
+    if (touchLock.t > 0) touchLock.t--;
+
+    if (ballActive) {
+      ball.update();
+      if (ball.y + ball.r >= GROUND_Y) {
+        ball.y = GROUND_Y - ball.r;
+        let scoringSide = ball.x < NET_X ? 1 : 0;
+        pointOut = false;
+        if (fieldScale > 1 && ball.lastHitBy >= 0 && (ball.x < COURT_LEFT || ball.x > COURT_RIGHT)) {
+          pointOut = true;                       // fora: ponto de quem não tocou por último
+          scoringSide = ball.lastHitBy === 0 ? 1 : 0;
+          outTimer = 70; outX = ball.x;
+        }
+        scorePoint(scoringSide);
+        return;
+      }
+    }
+
+    updateParticles();
+updateRain(); // <-- Adicionado aqui
+    updateButtonLabels();
+  }
+}
+
+function update() {
+  if (online.inGame && online.role === 'guest') { onGuestFrame(); return; }
+  updateGame();
+  updateCamera(false);
+  if (online.inGame && online.role === 'host') onHostSend();
+  pressed.jump = false;
+  pressed.a = false;
+  pressed.b = false;
+  pressed.c = false;
+}
+
+// ============ RENDER ============
+function render() {
+  if (cameraZoom < 1) {
+    // zoom 0,8x: tudo fica 20% menor, ancorado no centro e no chão; o cenário em volta é copiado (sem esticar)
+    ctx.save();
+    ctx.translate(VW / 2, GROUND_Y); ctx.scale(cameraZoom, cameraZoom); ctx.translate(-VW / 2, -GROUND_Y);
+    renderScene();
+    ctx.restore();
+  } else {
+    renderScene();
+  }
+}
+function renderScene() {
+  // 1. Background SEM shake (céu, lua, montanha ficam parados)
+  if (cameraZoom < 1) {
+    // zoom 0,8x: o cenário desenhado uma vez, 25% maior na tela (ancorado no chão), então cobre a tela inteira sem emendas
+    ctx.save();
+    ctx.translate(VW / 2, GROUND_Y); ctx.scale(1.25 / cameraZoom, 1.25 / cameraZoom); ctx.translate(-VW / 2, -GROUND_Y);
+    drawBackground();
+    ctx.restore();
+  } else {
+    drawBackground();
+  }
+
+  // 2. Mundo do jogo COM shake (jogadores, bola, rede, partículas)
+  ctx.save();
+  if (camera.shake > 0) {
+    const mag = camera.shakeMag * (camera.shake / 10);
+    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+  }
+  ctx.save();
+  ctx.translate(-Math.round(camX), 0);
+  drawCourt();
+  drawNet();
+  drawBall();
+  [ai2, ai, ally, player].forEach(q => { if (q === player || q === ai || mode2v2) drawPlayer(q); });
+  drawName(player);
+  drawParticles();
+  drawLightning();
+  ctx.restore();
+
+  if (state === 'serving') {
+    const p = getPlayerBySide(server);
+    ctx.fillStyle = 'rgba(255,255,0,0.85)';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SAQUE', p.x, p.y - PLAYER_H * bigScale(p) - (p === player && playerName ? 34 : 22));
+  }
+  if (outTimer > 0) {
+    ctx.fillStyle = 'rgba(255,90,90,' + Math.min(1, outTimer / 20) + ')';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FORA!', outX, 150);
+  }
+  ctx.restore();
+  drawRain();
+
+  if (state !== 'menu') {
+    drawMarker(ball.x, ball.y, 'ball');
+    drawMarker(ai.x, ai.y - 22, 'ai');
+    if (mode2v2) drawMarker(ai2.x, ai2.y - 22, 'ai');
+  }
+  if (aiMem.flash > 0 && aiMem.losses > 0) {
+    ctx.fillStyle = 'rgba(0,230,180,' + Math.min(1, aiMem.flash / 20) + ')';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('IA ADAPTOU-SE · NÍVEL ' + aiMem.losses, VW * 0.5, 52);
+  }
+}
+
+// ============ BACKGROUND: TEMPO + QUADRA (2 camadas) ============
+const MT_BACK = [[0,175],[60,140],[120,165],[190,125],[260,158],[330,118],[400,150],[470,130],[480,175]];
+const MT_FRONT = [[0,200],[70,178],[140,195],[220,172],[300,192],[380,178],[460,195],[480,200]];
+
+// Paletas pixel art (cores chapadas, sem gradiente suave)
+const PAL = {
+  day:       { sky:['#4a9ee0','#6ab8f0','#8ad0f8','#a8e0ff','#c8ecff'], sun:'#fff6a0', sunGlow:'#ffdd44', cloud:'#ffffff', cloudHi:'#e0f0ff' },
+  afternoon: { sky:['#2a1a5a','#4a2a7a','#7a3a8a','#b84a7a','#e87a6a'], sun:'#ff9955', sunGlow:'#ffcc88', cloud:'#ff88aa', cloudHi:'#ffaacc' },
+  night:     { sky:['#0a0a1a','#101028','#1a1a3a','#20204a','#2a2a5a'], sun:'#f0f0d0', sunGlow:'#d0d0b0', cloud:'#3a3a5a', cloudHi:'#4a4a6a' }
+};
+
+function pixelCircle(g, cx, cy, r) {
+  for (let y = -r; y <= r; y++) {
+    const w = Math.floor(Math.sqrt(r*r - y*y));
+    g.fillRect(Math.round(cx - w), Math.round(cy + y), Math.round(w*2), 1);
+  }
+}
+function drawPixelCloud(x, y, s, color, hi) {
+  const u = Math.round(4 * s);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, u*7, u*2);
+  ctx.fillRect(x + u, y - u, u*4, u);
+  ctx.fillRect(x + u*2, y + u*2, u*5, u);
+  ctx.fillRect(x - u, y + u, u, u);
+  ctx.fillRect(x + u*7, y + u, u, u);
+  ctx.fillStyle = hi;
+  ctx.fillRect(x + u, y - u, u*3, u);
+}
+function drawPixelMountains(pts, color, par) {
+  // arredonda o offset UMA vez (evita tremor de 1px no parallax)
+  const off = Math.round(-((camX * par) % 480));
+  ctx.fillStyle = color;
+  for (let k = 0; k < 2; k++) {
+    const ox = off + k * 480;
+    for (let x = 0; x < 480; x++) {
+      let y = GROUND_Y;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+        if (x >= x1 && x <= x2) {
+          const t = (x - x1) / (x2 - x1);
+          y = Math.round(y1 + (y2 - y1) * t); break;
+        }
+      }
+      ctx.fillRect(ox + x, y, 1, GROUND_Y - y);
+    }
+  }
+}
+
+// ---- Tempo (céu) ----
+function drawTimeDay() {
+  const p = PAL.day, bandH = Math.ceil(GROUND_Y / p.sky.length);
+  for (let i = 0; i < p.sky.length; i++) { ctx.fillStyle = p.sky[i]; ctx.fillRect(0, i * bandH, VW, bandH); }
+  ctx.fillStyle = p.sunGlow; pixelCircle(ctx, 360, 55, 24);
+  ctx.fillStyle = p.sun;     pixelCircle(ctx, 360, 55, 16);
+  drawPixelCloud(70, 40, 1, p.cloud, p.cloudHi);
+  drawPixelCloud(280, 75, 0.85, p.cloud, p.cloudHi);
+  drawPixelCloud(160, 25, 0.6, p.cloud, p.cloudHi);
+  drawPixelCloud(420, 45, 0.7, p.cloud, p.cloudHi);
+}
+function drawTimeAfternoon() {
+  const p = PAL.afternoon, bandH = Math.ceil(GROUND_Y / p.sky.length);
+  for (let i = 0; i < p.sky.length; i++) { ctx.fillStyle = p.sky[i]; ctx.fillRect(0, i * bandH, VW, bandH); }
+  const sy = GROUND_Y - 30;
+  ctx.fillStyle = p.sunGlow; pixelCircle(ctx, 360, sy, 26);
+  ctx.fillStyle = p.sun;     pixelCircle(ctx, 360, sy, 18);
+  ctx.fillStyle = p.sky[4]; ctx.fillRect(320, sy + 4, 80, 40);
+  ctx.fillStyle = 'rgba(255,102,204,0.45)';
+  for (let y = GROUND_Y - 60; y < GROUND_Y; y += 6) ctx.fillRect(0, y, VW, 1);
+  ctx.fillStyle = 'rgba(255,102,204,0.3)';
+  for (let x = 0; x < VW; x += 24) ctx.fillRect(x, GROUND_Y - 60, 1, 60);
+  ctx.fillStyle = '#ff66cc'; ctx.fillRect(0, GROUND_Y - 2, VW, 2);
+  drawPixelCloud(70, 40, 1, p.cloud, p.cloudHi);
+  drawPixelCloud(280, 70, 0.85, p.cloud, p.cloudHi);
+  drawPixelCloud(420, 30, 0.7, p.cloud, p.cloudHi);
+}
+function drawTimeNight() {
+  const p = PAL.night, bandH = Math.ceil(GROUND_Y / p.sky.length);
+  for (let i = 0; i < p.sky.length; i++) { ctx.fillStyle = p.sky[i]; ctx.fillRect(0, i * bandH, VW, bandH); }
+  // estrelas (brilho fixo, sem cintilação)
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 137 + 41) % VW, y = 10 + ((i * 73 + 19) % 120);
+    const b = 0.55 + (i % 4) * 0.1;
+    ctx.globalAlpha = b;
+    ctx.fillRect(x, y, 1, 1);
+    if (i % 6 === 0) { ctx.fillRect(x-1,y,1,1); ctx.fillRect(x+1,y,1,1); ctx.fillRect(x,y-1,1,1); ctx.fillRect(x,y+1,1,1); }
+  }
+  ctx.globalAlpha = 1;
+  // lua crescente (fixa, sem brilho animado)
+  if (!modeIs('lunar')) {   // Gravidade Lunar: sem lua
+    ctx.fillStyle = p.sun; pixelCircle(ctx, 80, 55, 18);
+    ctx.fillStyle = p.sky[3]; pixelCircle(ctx, 87, 51, 16);
+  }
+}
+// ---- Quadra (cenário) ----
+function drawCourtBeach(time) {
+  const lunar = modeIs('lunar');
+  if (!lunar) {   // Gravidade Lunar: sem montanhas
+    drawPixelMountains(MT_BACK, '#3a2a5a', 0.25);
+    drawPixelMountains(MT_FRONT, '#241a3a', 0.45);
+  }
+  ctx.fillStyle = time === 'night' ? '#0a1a3a' : (time === 'afternoon' ? '#3a2a6a' : '#2a4a7a');
+  ctx.fillRect(0, GROUND_Y - 22, VW, 22);
+  ctx.fillStyle = time === 'night' ? '#1a2a5a' : (time === 'afternoon' ? '#5a4a8a' : '#4a6a9a');
+  for (let i = 0; i < 24; i++) {
+    const x = ((i * 23 + 7) - camX * 0.6 + VW) % VW;
+    ctx.fillRect(Math.round(x), GROUND_Y - 18 + (i % 3) * 4, 6, 1);
+  }
+  ctx.fillStyle = lunar ? '#ffffff' : (time === 'night' ? '#5a4a30' : (time === 'afternoon' ? '#e0a070' : '#d4a960'));   // Lunar: areia branca
+  ctx.fillRect(0, GROUND_Y, WW, VH - GROUND_Y);
+}
+function drawCourtGym(time) {
+  const night = time === 'night';
+
+  // ---- TETO (FIXO na tela) ----
+  ctx.fillStyle = '#1a0f08';
+  ctx.fillRect(0, 0, VW, 60);
+  ctx.fillStyle = '#2a1a10';
+  for (let x = 0; x < VW; x += 40) ctx.fillRect(x, 0, 2, 60);
+
+  // ---- abertura circular (FIXA) ----
+  const cx = VW / 2, cy = 18, rad = 16;
+  for (let y = -rad; y <= rad; y++) {
+    const w = Math.floor(Math.sqrt(rad*rad - y*y));
+    ctx.clearRect(cx - w, cy + y, w * 2, 1);
+  }
+  ctx.fillStyle = '#0f0804';
+  for (let y = -rad; y <= rad; y++) {
+    const w = Math.floor(Math.sqrt(rad*rad - y*y));
+    ctx.fillRect(cx - w - 1, cy + y, 1, 1);
+    ctx.fillRect(cx + w, cy + y, 1, 1);
+  }
+  for (let x = -rad; x <= rad; x++) {
+    const h = Math.floor(Math.sqrt(rad*rad - x*x));
+    ctx.fillRect(cx + x, cy - h - 1, 1, 1);
+    ctx.fillRect(cx + x, cy + h, 1, 1);
+  }
+
+  // ---- luzes do teto (FIXAS) ----
+  for (let x = 40; x < VW; x += 120) {
+    if (Math.abs(x - VW/2) < 40) continue;
+    ctx.fillStyle = night ? '#ffffaa' : '#cccccc';
+    ctx.fillRect(x - 8, 44, 16, 4);
+  }
+
+  // ---- PAREDE, PLACAR E BANDEIRINHAS (DESLIZAM COM A CÂMERA) ----
+  const par = 0.5; // velocidade do deslize (quanto menor, mais devagar)
+  const off = Math.round(-camX * par);
+  
+  for (let k = -1; k <= Math.ceil(WW / VW) + 1; k++) {
+    const bx = off + k * VW;
+    
+    // parede de fundo
+    ctx.fillStyle = night ? '#3a1a10' : '#5a3a2a';
+    ctx.fillRect(bx, 60, VW, GROUND_Y - 60);
+    ctx.fillStyle = night ? '#2a1008' : '#3a2010';
+    for (let y = 70; y < GROUND_Y; y += 16) {
+      for (let x = 0; x < VW; x += 32) {
+        ctx.fillRect(bx + x, y, 28, 12);
+      }
+    }
+
+    // placar (agora desliza e fica em cima da rede)
+    ctx.fillStyle = '#0a0a0a';
+    ctx.fillRect(bx + VW/2 - 40, 100, 80, 30);
+    ctx.fillStyle = '#ff3333';
+    ctx.fillRect(bx + VW/2 - 36, 104, 72, 22);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(scores[0] + ' - ' + scores[1], bx + VW/2, 122);
+
+    // bandeirinhas (agora deslizam)
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx, 72);
+    for (let x = 0; x <= VW; x += 4) {
+      const yy = 72 + Math.sin((x / VW) * Math.PI) * 6;
+      ctx.lineTo(bx + x, yy);
+    }
+    ctx.stroke();
+    
+    const flagColors = ['#ffcc00','#e94560','#00b894','#3b82f6','#ff8800'];
+    for (let i = 0; i < 24; i++) {
+      const fx = bx + 20 + i * 18;
+      const fy = 72 + Math.sin(((i * 18 + 20) / VW) * Math.PI) * 6;
+      ctx.fillStyle = flagColors[i % flagColors.length];
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + 8, fy);
+      ctx.lineTo(fx + 4, fy + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(fx + 6, fy + 2, 1, 6);
+    }
+  }
+
+  // ---- piso (FIXO na tela) ----
+  ctx.fillStyle = '#8a5a2a';
+  ctx.fillRect(0, GROUND_Y, WW, VH - GROUND_Y);
+  ctx.fillStyle = '#6a4a1a';
+  for (let x = 0; x < WW; x += 16) ctx.fillRect(x, GROUND_Y, 1, VH - GROUND_Y);
+}
+function drawCourtStreet(time) {
+  const night = time === 'night';
+  const wallTop = 60;
+  const rightOpen = VW - 100;
+  
+  // ---- muro de tijolos COM PARALLAX ----
+  const wallPar = 0.5;
+  const wallOff = Math.round(-camX * wallPar);
+  for (let k = -1; k <= Math.ceil(WW / VW) + 1; k++) {
+    const bx = wallOff + k * VW;
+    ctx.fillStyle = night ? '#3a2a2a' : '#5a4a4a';
+    ctx.fillRect(bx, wallTop, rightOpen, GROUND_Y - wallTop);
+    ctx.fillStyle = night ? '#2a1a1a' : '#4a3a3a';
+    for (let y = wallTop + 4; y < GROUND_Y; y += 8) {
+      const offset = ((y - wallTop) / 8) % 2 === 0 ? 0 : 8;
+      for (let x = offset; x < rightOpen; x += 16) {
+        ctx.fillRect(bx + x, y, 14, 6);
+      }
+    }
+    ctx.fillStyle = night ? '#1a0a0a' : '#3a2a2a';
+    ctx.fillRect(bx, wallTop - 3, rightOpen, 5);
+    const winRows = [wallTop + 15, wallTop + 40, wallTop + 65];
+    winRows.forEach(wy => {
+      for (let wx = 15; wx < rightOpen - 20; wx += 45) {
+        ctx.fillStyle = night ? '#1a1a1a' : '#2a2a2a';
+        ctx.fillRect(bx + wx - 2, wy - 2, 24, 18);
+        ctx.fillStyle = night ? '#ffdd66' : '#6a8aaa';
+        ctx.fillRect(bx + wx, wy, 20, 14);
+        ctx.fillStyle = night ? '#ffeeaa' : '#aaccdd';
+        ctx.fillRect(bx + wx + 2, wy + 2, 6, 4);
+        ctx.fillStyle = night ? '#2a2a2a' : '#3a3a3a';
+        ctx.fillRect(bx + wx + 9, wy, 2, 14);
+        ctx.fillRect(bx + wx, wy + 6, 20, 2);
+      }
+    });
+    ctx.strokeStyle = night ? '#1a1a1a' : '#2a2a2a';
+    ctx.lineWidth = 1;
+    for (let x = 10; x < rightOpen; x += 20) {
+      ctx.beginPath();
+      ctx.moveTo(bx + x, GROUND_Y - 30);
+      ctx.lineTo(bx + x, GROUND_Y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = night ? '#2a2a2a' : '#3a3a3a';
+    for (let y = GROUND_Y - 30; y < GROUND_Y; y += 10) {
+      ctx.beginPath();
+      ctx.moveTo(bx, y);
+      ctx.lineTo(bx + rightOpen, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ff4d4d'; ctx.fillRect(bx + 50, wallTop + 50, 30, 10);
+    ctx.fillStyle = '#4dff88'; ctx.fillRect(bx + 150, wallTop + 55, 20, 8);
+    ctx.fillStyle = '#ffff4d'; ctx.fillRect(bx + 260, wallTop + 48, 24, 10);
+  }
+
+  // ---- poste de luz (FIXO na tela, sem bandeira) ----
+  const poleX = COURT_LEFT - camX + 30;
+  ctx.fillStyle = '#2a2a2a';
+  ctx.fillRect(poleX, wallTop, 4, GROUND_Y - wallTop);
+  ctx.fillRect(poleX, wallTop, 16, 3);
+
+  // ---- lixeira verde COM PARALLAX ----
+  const trashPar = 0.6;
+  const trashOff = Math.round(-camX * trashPar);
+  const trashX = rightOpen - 40 + trashOff;
+  ctx.fillStyle = night ? '#1a3a1a' : '#2a5a2a';
+  ctx.fillRect(trashX, GROUND_Y - 30, 16, 30);
+  ctx.fillStyle = night ? '#2a4a2a' : '#3a6a3a';
+  ctx.fillRect(trashX - 2, GROUND_Y - 34, 20, 5);
+  ctx.fillStyle = night ? '#1a3a1a' : '#2a5a2a';
+  ctx.fillRect(trashX + 6, GROUND_Y - 37, 4, 3);
+  ctx.fillStyle = night ? '#2a4a2a' : '#3a6a3a';
+  for (let i = 0; i < 3; i++) ctx.fillRect(trashX + 3 + i * 5, GROUND_Y - 28, 1, 26);
+
+  // ---- latas COM PARALLAX ----
+  const cans = [
+    { x: trashX - 20, h: 14, c: '#aaaaaa' },
+    { x: trashX - 34, h: 12, c: '#888888' },
+  ];
+  cans.forEach(can => {
+    ctx.fillStyle = can.c;
+    ctx.fillRect(can.x, GROUND_Y - can.h, 10, can.h);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(can.x + 1, GROUND_Y - can.h + 2, 8, 1);
+    ctx.fillRect(can.x + 1, GROUND_Y - can.h + 5, 8, 1);
+    ctx.fillStyle = night ? '#666' : '#999';
+    ctx.fillRect(can.x - 1, GROUND_Y - can.h - 2, 12, 3);
+  });
+
+  // ---- asfalto (FIXO na tela) ----
+  ctx.fillStyle = night ? '#1a1a2a' : '#3a3a4a';
+  ctx.fillRect(0, GROUND_Y, WW, VH - GROUND_Y);
+  
+  // ---- Faixa amarela (TOTALMENTE FIXA) ----
+  ctx.fillStyle = '#ffff4d';
+  for (let x = 0; x < VW; x += 40) {
+    ctx.fillRect(x, GROUND_Y + 8, 20, 2);
+  }
+
+  // ---- sombra do muro ----
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillRect(0, GROUND_Y, rightOpen, 4);
+}
+function drawCourtOlympic(time) {
+  const night = time === 'night';
+
+  // ========== CÉU VISÍVEL EM CIMA (sem a 3ª arquibancada) ==========
+  // o drawTime* já desenhou o céu inteiro; não pintamos nada aqui em cima
+
+  // ========== 2ª ARQUIBANCADA → PAREDE DE OLIMPÍADA COM VARETAS ==========
+  const wallTop = 20;
+  const wallBottom = 95;
+  // parede de fundo
+  ctx.fillStyle = night ? '#1a2a1a' : '#2a3a2a';
+  ctx.fillRect(0, wallTop, VW, wallBottom - wallTop);
+  // varetas verticais (estrutura de olimpíada)
+  ctx.fillStyle = night ? '#0f1a0f' : '#1a2a1a';
+  for (let x = 15; x < VW; x += 35) {
+    ctx.fillRect(x, wallTop, 3, wallBottom - wallTop);
+  }
+  // travessa horizontal no meio
+  ctx.fillStyle = night ? '#0f1a0f' : '#1a2a1a';
+  ctx.fillRect(0, wallTop + 30, VW, 2);
+  // topo da parede (mais escuro)
+  ctx.fillStyle = night ? '#0a1a0a' : '#1a2a1a';
+  ctx.fillRect(0, wallTop - 2, VW, 4);
+  // base da parede
+  ctx.fillStyle = night ? '#0a1a0a' : '#1a2a1a';
+  ctx.fillRect(0, wallBottom - 2, VW, 4);
+
+  // ========== 1ª ARQUIBANCADA → CADEIRAS SEPARADAS ==========
+  const seatsTop = wallBottom;
+  const seatsBottom = GROUND_Y - 45;
+  // fundo escuro (o "vão" entre as cadeiras)
+  ctx.fillStyle = night ? '#0a150a' : '#152015';
+  ctx.fillRect(0, seatsTop, VW, seatsBottom - seatsTop);
+
+  // cadeiras de CIMA (verde claro)
+  const topSeatColor = night ? '#2a5a2a' : '#3a7a3a';
+  for (let y = seatsTop + 4; y < seatsTop + 30; y += 12) {
+    for (let x = 8; x < VW - 8; x += 14) {
+      ctx.fillStyle = topSeatColor;
+      ctx.fillRect(x, y, 8, 7);
+      // sombra interna (dá volume)
+      ctx.fillStyle = night ? '#1a3a1a' : '#2a5a2a';
+      ctx.fillRect(x, y + 5, 8, 2);
+    }
+  }
+
+  // cadeiras de BAIXO (verde escuro)
+  const botSeatColor = night ? '#1a3a1a' : '#2a5a2a';
+  for (let y = seatsTop + 40; y < seatsBottom - 4; y += 12) {
+    for (let x = 8; x < VW - 8; x += 14) {
+      ctx.fillStyle = botSeatColor;
+      ctx.fillRect(x, y, 8, 7);
+      ctx.fillStyle = night ? '#0f1f0f' : '#1a3a1a';
+      ctx.fillRect(x, y + 5, 8, 2);
+    }
+  }
+
+  // ========== ESCADA COM DEGRAUS E CORRIMÃO ==========
+  const stairX = VW / 2 - 20;
+  const stairW = 40;
+  // degraus (do fundo pra frente)
+  for (let i = 0; i < 6; i++) {
+    const sy = seatsTop + 10 + i * 9;
+    ctx.fillStyle = night ? '#2a4a2a' : '#3a5a3a';
+    ctx.fillRect(stairX, sy, stairW, 7);
+    // brilho do degrau
+    ctx.fillStyle = night ? '#3a5a3a' : '#4a6a4a';
+    ctx.fillRect(stairX, sy, stairW, 1);
+  }
+  // corrimão (2 lados, cor diferente — verde mais claro/amarelado)
+  const railColor = night ? '#4a7a3a' : '#5a9a4a';
+  ctx.fillStyle = railColor;
+  // lado esquerdo
+  ctx.fillRect(stairX - 2, seatsTop + 5, 3, seatsBottom - seatsTop - 5);
+  // lado direito
+  ctx.fillRect(stairX + stairW - 1, seatsTop + 5, 3, seatsBottom - seatsTop - 5);
+  // travessas do corrimão (degraus)
+  for (let i = 0; i < 6; i++) {
+    const sy = seatsTop + 8 + i * 9;
+    ctx.fillRect(stairX - 2, sy, stairW + 5, 2);
+  }
+
+  // ========== PISO (SAIBRO) ==========
+  ctx.fillStyle = night ? '#6a3a2a' : (time === 'afternoon' ? '#c87a4a' : '#b8663a');
+  ctx.fillRect(0, GROUND_Y, WW, VH - GROUND_Y);
+  // linhas da quadra (mantidas)
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 18, 2, VH - GROUND_Y - 18);
+  ctx.fillRect(COURT_RIGHT - 2, GROUND_Y + 18, 2, VH - GROUND_Y - 18);
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 18, COURT_RIGHT - COURT_LEFT, 2);
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 52, COURT_RIGHT - COURT_LEFT, 2);
+  ctx.fillRect(NET_X - 1, GROUND_Y + 18, 2, 36);
+}
+function drawCourtBasketball(time) {
+  const night = time === 'night';
+  const wallTop = 90;
+
+  // ---- parede de fundo e grade quadriculada ----
+  ctx.fillStyle = night ? '#1a0f08' : '#3a2a1a';
+  ctx.fillRect(0, wallTop, VW, GROUND_Y - wallTop);
+
+  // Grade normal (quadriculada), sem buracos transparentes
+  ctx.fillStyle = night ? '#2a2a2a' : '#4a4a4a';
+  for (let x = 0; x < VW; x += 8) ctx.fillRect(x, wallTop, 1, GROUND_Y - wallTop);
+  for (let y = wallTop; y < GROUND_Y; y += 8) ctx.fillRect(0, y, VW, 1);
+  
+  // moldura da grade
+  ctx.fillRect(0, wallTop - 2, VW, 2);
+
+  // ---- cestas nas EXTREMIDADES reais (FIXAS na tela) ----
+  const basketY = 70;
+  const leftX = COURT_LEFT - camX;
+  const rightX = COURT_RIGHT - camX;
+
+  // esquerda
+  ctx.fillStyle = '#2a2a2a';
+  ctx.fillRect(leftX + 2, basketY, 2, GROUND_Y - basketY);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(leftX, basketY - 10, 6, 24);
+  ctx.fillStyle = '#ff3333';
+  ctx.fillRect(leftX + 1, basketY - 6, 4, 8);
+  ctx.fillStyle = '#ff6622';
+  ctx.fillRect(leftX + 8, basketY + 4, 10, 2);
+  ctx.fillRect(leftX + 8, basketY + 4, 2, 4);
+  ctx.fillRect(leftX + 16, basketY + 4, 2, 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(leftX + 10 + i, basketY + 6 + i, 6 - i, 1);
+  }
+  // direita
+  ctx.fillStyle = '#2a2a2a';
+  ctx.fillRect(rightX - 4, basketY, 2, GROUND_Y - basketY);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(rightX - 6, basketY - 10, 6, 24);
+  ctx.fillStyle = '#ff3333';
+  ctx.fillRect(rightX - 5, basketY - 6, 4, 8);
+  ctx.fillStyle = '#ff6622';
+  ctx.fillRect(rightX - 18, basketY + 4, 10, 2);
+  ctx.fillRect(rightX - 10, basketY + 4, 2, 4);
+  ctx.fillRect(rightX - 18, basketY + 4, 2, 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(rightX - 16 + i, basketY + 6 + i, 6 - i, 1);
+  }
+
+  // ---- piso (FIXO na tela) ----
+  ctx.fillStyle = night ? '#5a3a1a' : '#c08a4a';
+  ctx.fillRect(0, GROUND_Y, WW, VH - GROUND_Y);
+  
+  // linhas
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillRect(leftX, GROUND_Y + 20, rightX - leftX, 2);
+  ctx.fillRect(NET_X - camX - 1, GROUND_Y + 20, 2, 40);
+  
+  // garrafão
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(leftX + 40, GROUND_Y + 20, 2, 40);
+  ctx.fillRect(rightX - 42, GROUND_Y + 20, 2, 40);
+  ctx.fillRect(leftX + 40, GROUND_Y + 58, rightX - leftX - 80, 2);
+}
+// ---- Dispatcher ----
+const TIMES = { day: drawTimeDay, afternoon: drawTimeAfternoon, night: drawTimeNight };
+const COURTS = { beach: drawCourtBeach, gym: drawCourtGym, street: drawCourtStreet, olympic: drawCourtOlympic, basketball: drawCourtBasketball };
+function drawBackground() {
+  const effTime = (modeIs('lunar') || modeIs('storm')) ? 'night' : currentTime;   // Lunar e Tempestade: sempre noite
+  (TIMES[effTime] || drawTimeDay)();
+  if (modeIs('storm')) drawDarkCloud();
+  (modeIs('lunar') ? drawCourtBeach : (COURTS[currentCourt] || drawCourtBeach))(effTime);   // Lunar: sempre a praia
+}
+function drawDarkCloud() {   // nuvem escura pequena no alto da tela (Tempestade)
+  const x = 300, y = 14;
+  ctx.fillStyle = 'rgba(12,12,24,0.85)';
+  ctx.fillRect(x, y, 22, 5);
+  ctx.fillRect(x + 5, y - 4, 12, 5);
+  ctx.fillRect(x - 4, y + 1, 6, 3);
+  ctx.fillRect(x + 21, y + 1, 6, 3);
+}
+
+// ============ ÍCONES PIXEL ART (menus) ============
+function drawIconSun(g) {
+  g.fillStyle = '#0a0a1a'; g.fillRect(0, 0, 24, 24);
+  g.fillStyle = '#ffdd44'; pixelCircle(g, 12, 12, 5);
+  g.fillStyle = '#fff6a0'; pixelCircle(g, 11, 11, 2);
+  g.fillStyle = '#ffdd44';
+  g.fillRect(11, 2, 2, 3);
+  g.fillRect(11, 19, 2, 3);
+  g.fillRect(2, 11, 3, 2);
+  g.fillRect(19, 11, 3, 2);
+  g.fillRect(4, 4, 2, 2);
+  g.fillRect(18, 4, 2, 2);
+  g.fillRect(4, 18, 2, 2);
+  g.fillRect(18, 18, 2, 2);
+}
+function drawIconVaporwave(g) {
+  g.fillStyle = '#2a1a5a'; g.fillRect(0, 0, 24, 10);
+  g.fillStyle = '#5a2a7a'; g.fillRect(0, 10, 24, 6);
+  g.fillStyle = '#ff9955';
+  g.fillRect(7, 11, 10, 3);
+  g.fillRect(8, 9, 8, 2);
+  g.fillStyle = '#ffcc88';
+  g.fillRect(10, 10, 4, 2);
+  g.fillStyle = '#ff66cc'; g.fillRect(0, 14, 24, 1);
+  g.fillStyle = '#aa33aa';
+  for (let y = 17; y < 24; y += 3) g.fillRect(0, y, 24, 1);
+  g.fillStyle = '#ff66cc';
+  for (let x = 2; x < 24; x += 6) g.fillRect(x, 15, 1, 9);
+}
+function drawIconMoon(g) {
+  g.fillStyle = '#0a0a2a'; g.fillRect(0, 0, 24, 24);
+  g.fillStyle = '#f0f0d0'; pixelCircle(g, 11, 12, 6);
+  g.fillStyle = '#0a0a2a'; pixelCircle(g, 15, 12, 6);
+  g.fillStyle = '#ffffff';
+  g.fillRect(2, 3, 1, 1);
+  g.fillRect(20, 6, 1, 1);
+  g.fillRect(3, 19, 1, 1);
+  g.fillRect(18, 20, 1, 1);
+  g.fillRect(21, 12, 1, 1);
+  g.fillRect(6, 21, 1, 1);
+  g.fillRect(19, 17, 1, 1);
+}
+function drawCourtPreview(g, key) {
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#000'; g.fillRect(0, 0, 48, 32);
+  const w = 48, h = 32;
+  switch (key) {
+    case 'beach':
+      g.fillStyle = '#1a1a3e'; g.fillRect(0, 0, w, h * 0.55);
+      g.fillStyle = '#d4a960'; g.fillRect(0, h * 0.55, w, h * 0.45);
+      g.fillStyle = '#ffffff'; g.fillRect(w/2 - 1, h * 0.3, 2, h * 0.5);
+      g.fillStyle = '#ffdd66'; g.fillRect(w - 10, 6, 4, 4);
+      break;
+    case 'gym':
+      g.fillStyle = '#1a0f08'; g.fillRect(0, 0, w, h * 0.25);
+      g.fillStyle = '#8a5a2a'; g.fillRect(0, h * 0.25, w, h * 0.75);
+      g.fillStyle = '#a07a40'; g.fillRect(0, h * 0.28, w, 1);
+      g.fillStyle = '#ffcc44'; g.fillRect(4, h * 0.5, w - 8, 1);
+      g.fillStyle = '#ffffff'; g.fillRect(w/2 - 1, h * 0.25, 2, h * 0.5);
+      break;
+    case 'street':
+      g.fillStyle = '#4a4a5a'; g.fillRect(0, 0, w, h * 0.55);
+      g.fillStyle = '#3a3a4a'; g.fillRect(0, h * 0.55, w, h * 0.45);
+      g.fillStyle = '#ff4d4d'; g.fillRect(4, 5, 6, 4);
+      g.fillStyle = '#4dff88'; g.fillRect(14, 7, 5, 3);
+      g.fillStyle = '#ffff4d'; g.fillRect(30, 6, 6, 4);
+      g.fillStyle = '#ffffff'; g.fillRect(w/2 - 1, h * 0.3, 2, h * 0.45);
+      break;
+    case 'olympic':
+      g.fillStyle = '#1a2a1a'; g.fillRect(0, 0, w, h * 0.35);
+      for (let x = 0; x < w; x += 4) {
+        g.fillStyle = (x/4) % 2 ? '#2a4a2a' : '#3a5a3a';
+        g.fillRect(x, 0, 4, h * 0.35);
+      }
+      g.fillStyle = '#5a7a4a'; g.fillRect(0, h * 0.35, w, h * 0.65);
+      g.fillStyle = '#aa4444'; g.fillRect(3, h * 0.5, w - 6, h * 0.35);
+      g.fillStyle = '#ffffff'; g.fillRect(w/2 - 1, h * 0.35, 2, h * 0.4);
+      break;
+    case 'basketball':
+      g.fillStyle = '#1a0f08'; g.fillRect(0, 0, w, h * 0.2);
+      g.fillStyle = '#c08a4a'; g.fillRect(0, h * 0.2, w, h * 0.8);
+      g.fillStyle = '#ffffff'; g.fillRect(3, h * 0.45, 1, 6);
+      g.fillRect(w - 4, h * 0.45, 1, 6);
+      g.fillStyle = '#ff6644'; g.fillRect(3, h * 0.42, 4, 1);
+      g.fillRect(w - 7, h * 0.42, 4, 1);
+      g.fillStyle = '#ffcc44'; g.fillRect(4, h * 0.7, w - 8, 1);
+      break;
+  }
+}
+
+// ============ UI: Quadra e Tempo ============
+function updateCourtUI() {
+  const cv = document.getElementById('court-preview');
+  if (cv) drawCourtPreview(cv.getContext('2d'), currentCourt);
+  const lb = document.getElementById('court-label');
+  if (lb) lb.textContent = COURT_NAMES[currentCourt] || currentCourt;
+}
+function updateTimeUI() {
+  document.querySelectorAll('.time-btn').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.time === currentTime);
+  });
+  const lb = document.getElementById('time-label');
+  if (lb) lb.textContent = TIME_NAMES[currentTime] || currentTime;
+}
+function saveBgPrefs() {
+  try {
+    localStorage.setItem('volei-court', currentCourt);
+    localStorage.setItem('volei-time', currentTime);
+  } catch (e) {}
+}
+function loadBgPrefs() {
+  try {
+    const c = localStorage.getItem('volei-court');
+    const t = localStorage.getItem('volei-time');
+    if (c && COURT_KEYS.includes(c)) currentCourt = c;
+    if (t && TIME_KEYS.includes(t)) currentTime = t;
+  } catch (e) {}
+}
+function cycleCourt(dir) {
+  const i = COURT_KEYS.indexOf(currentCourt);
+  currentCourt = COURT_KEYS[(i + dir + COURT_KEYS.length) % COURT_KEYS.length];
+  updateCourtUI(); saveBgPrefs();
+}
+function randomCourt() {
+  const pool = COURT_KEYS.filter(k => k !== currentCourt);
+  currentCourt = pool[Math.floor(Math.random() * pool.length)];
+  updateCourtUI(); saveBgPrefs();
+}
+function randomTime() {
+  const pool = TIME_KEYS.filter(k => k !== currentTime);
+  currentTime = pool[Math.floor(Math.random() * pool.length)];
+  updateTimeUI(); saveBgPrefs();
+}
+function initBgSelector() {
+  loadBgPrefs();
+  // desenha os ícones nos canvases (bugfix: não estavam sendo chamados)
+  const c1 = document.getElementById('icon-day');
+  const c2 = document.getElementById('icon-afternoon');
+  const c3 = document.getElementById('icon-night');
+  if (c1) drawIconSun(c1.getContext('2d'));
+  if (c2) drawIconVaporwave(c2.getContext('2d'));
+  if (c3) drawIconMoon(c3.getContext('2d'));
+  // handlers
+  const prev = document.getElementById('court-prev');
+  const next = document.getElementById('court-next');
+  const rndC = document.getElementById('random-court');
+  const rndT = document.getElementById('random-time');
+  if (prev) prev.addEventListener('click', () => cycleCourt(-1));
+  if (next) next.addEventListener('click', () => cycleCourt(1));
+  if (rndC) rndC.addEventListener('click', randomCourt);
+  if (rndT) rndT.addEventListener('click', randomTime);
+  document.querySelectorAll('.time-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentTime = btn.dataset.time;
+      updateTimeUI(); saveBgPrefs();
+    });
+  });
+  updateCourtUI();
+  updateTimeUI();
+}
+
+// ============ COURT FLOOR (linhas da quadra) ============
+function drawCourt() {
+  // piso desenhado pelo court (drawCourt*); aqui só as linhas e o "FORA"
+  if (fieldScale > 1) {
+    ctx.fillStyle = 'rgba(90,50,10,0.28)';
+    ctx.fillRect(0, GROUND_Y, COURT_LEFT, VH - GROUND_Y);
+    ctx.fillRect(COURT_RIGHT, GROUND_Y, WW - COURT_RIGHT, VH - GROUND_Y);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FORA', COURT_LEFT / 2, GROUND_Y + 38);
+    ctx.fillText('FORA', COURT_RIGHT + (WW - COURT_RIGHT) / 2, GROUND_Y + 38);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 18, 2, VH - GROUND_Y - 18);
+  ctx.fillRect(COURT_RIGHT - 2, GROUND_Y + 18, 2, VH - GROUND_Y - 18);
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 18, COURT_RIGHT - COURT_LEFT, 2);
+  ctx.fillRect(COURT_LEFT, GROUND_Y + 52, COURT_RIGHT - COURT_LEFT, 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(NET_X - 1, GROUND_Y + 18, 2, 36);
+  // barreira vermelha pontilhada marcando o limite do campo
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,40,40,0.9)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  const barL = fieldScale > 1 ? 0 : COURT_LEFT, barR = fieldScale > 1 ? WW : COURT_RIGHT;   // 1,5x/2x: extremidades do mapa
+  ctx.moveTo(barL, -VH); ctx.lineTo(barL, GROUND_Y + 52);
+  ctx.moveTo(barR, -VH); ctx.lineTo(barR, GROUND_Y + 52);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNet() {
+  const nl = NET_X - NET_W/2;
+  const nr = NET_X + NET_W/2;
+  ctx.fillStyle = '#5a4020';
+  ctx.fillRect(nl - 3, NET_TOP - 5, 3, NET_H + 5);
+  ctx.fillRect(nr, NET_TOP - 5, 3, NET_H + 5);
+  ctx.fillStyle = '#7a5a30';
+  ctx.fillRect(nl - 3, NET_TOP - 5, 1, NET_H + 5);
+  ctx.fillRect(nr, NET_TOP - 5, 1, NET_H + 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(nl, NET_TOP, NET_W, NET_H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 0.5;
+  for (let y = NET_TOP; y < GROUND_Y; y += 6) {
+    ctx.beginPath(); ctx.moveTo(nl, y); ctx.lineTo(nr, y); ctx.stroke();
+  }
+  for (let x = nl; x <= nr; x += 2.5) {
+    ctx.beginPath(); ctx.moveTo(x, NET_TOP); ctx.lineTo(x, GROUND_Y); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(nl - 1, NET_TOP - 2, NET_W + 2, 4);
+  ctx.fillStyle = '#dddddd';
+  ctx.fillRect(nl - 1, GROUND_Y - 2, NET_W + 2, 3);
+}
+
+function drawPlayer(p) {
+  const a = p.anim;
+  const air = !p.onGround;
+  const moving = !air && Math.abs(p.vx) > 0.3;
+  const ws = Math.sin(a.walk);
+  const holding = state === 'serving' && !ballActive && server === p.side && p === getPlayerBySide(server);
+  const vs = (p.vscale || 1) * bigScale(p);
+  let legL = 0, legR = 0, armL = 0, armR = 0, lean = 0, crouch = 0;
+
+  if (air) {
+    const up = p.vy < 0;
+    legL = up ? -0.45 : 0.3; legR = up ? 0.4 : -0.3;
+    armL = up ? -2.5 : -1.2; armR = up ? -2.7 : -1.0;
+    lean = up ? -0.05 : 0.05;
+  } else if (moving) {
+    legL = ws * 1.0; legR = -ws * 1.0;
+    armL = -ws * 1.0 - 0.3; armR = ws * 1.0 - 0.3;
+    lean = 0.18 * Math.sign(p.vx * p.facing);
+    crouch = 1 + (1 - Math.abs(ws)) * 1.6;
+  } else {
+    const br = Math.sin(a.t * 0.12);
+    legL = 0.2; legR = -0.2;
+    armL = -0.45 + br * 0.08; armR = -0.75 + br * 0.08;
+    crouch = 2.5 + br * 0.8;
+  }
+  if (a.land > 0) { crouch += a.land * 0.55; armL = -0.2; armR = -0.35; lean = 0.1; }
+  if (holding) { armL = -1.0; armR = -1.75 + Math.sin(a.t * 0.15) * 0.08; }
+
+  if (a.blockTimer > 0) {
+    const t = a.blockTimer / 20;
+    armL = -Math.PI + 0.1 * (1 - t); armR = -Math.PI - 0.1 * (1 - t);
+    lean = -0.05; crouch = 0;
+  } else if (a.spikeTimer > 0) {
+    if (a.spikeTimer / 15 > 0.5) { armL = -3.3; armR = -3.5; lean = -0.3; }
+    else { armL = -0.9; armR = -0.7; lean = 0.35; }
+  } else if (a.liftTimer > 0) {
+    armL = -2.6; armR = -2.8; lean = -0.05; crouch = 0;
+  } else if (a.serveTimer > 0) {
+    if (a.serveTimer > 8) { armL = -2.2; armR = -3.4; lean = -0.2; }
+    else { armL = -0.4; armR = -0.6; lean = 0.25; }
+  }
+
+  const diving = p.diveTimer > 0;
+  if (diving) { armL = -Math.PI + 0.25; armR = -Math.PI + 0.1; legL = 0.35; legR = -0.2; lean = 0; crouch = 0; }
+
+  const lift = air ? Math.min(1, (GROUND_Y - p.y) / 110) : 0;
+  ctx.fillStyle = 'rgba(0,0,0,' + (0.28 - lift * 0.15) + ')';
+  ctx.beginPath();
+  ctx.ellipse(p.x, GROUND_Y + 1, (11 - lift * 4) * vs, (3 - lift) * vs, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(Math.round(p.x), Math.round(p.y));
+  ctx.scale(p.facing, 1);
+  ctx.scale(vs, vs);
+  let sx = 1, sy = 1;
+  if (air) { const st = Math.min(Math.abs(p.vy) / 14, 1) * 0.08; sy = 1 + st; sx = 1 - st * 0.6; }
+  else if (a.land > 0) { sy = 1 - a.land * 0.012; sx = 1 + a.land * 0.015; }
+  ctx.scale(sx, sy);
+  ctx.translate(0, crouch);
+  if (diving) { ctx.translate(0, -4); ctx.rotate(p.diveDir * p.facing * 1.35); }
+
+  // aura espectral que segue o contorno do personagem
+  const pulse = 0.5 + 0.5 * Math.sin(a.t * 0.18);
+  if (p.effectTimer > 0 && p.active !== 'na') {
+    ctx.shadowColor = 'rgba(' + auraRGB(p.active) + ',' + (0.8 + 0.2 * pulse) + ')';
+    ctx.shadowBlur = 10 + pulse * 6;
+  } else if (p.slowTimer > 0) {
+    ctx.shadowColor = 'hsla(' + (215 + 55 * Math.sin(a.t * 0.09)) + ',100%,68%,0.95)';
+    ctx.shadowBlur = 9 + pulse * 5;
+  } else if (glowOn) {
+    // destaque branco que segue o contorno do personagem e da IA
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = 8 + pulse * 4;
+  }
+
+  const legLen = 16 - crouch;
+  drawSegment(-3, -16, legL, 4, legLen, p.pants, '#111');
+  drawSegment(3, -16, legR, 4, legLen, p.pants, '#111');
+
+  ctx.save();
+  ctx.translate(0, -16); ctx.rotate(lean); ctx.translate(0, 16);
+  drawSegment(-6, -30, armL, 4, 13, shade(p.skin, -20), '#a07050');
+  ctx.fillStyle = p.shirt;
+  ctx.fillRect(-6, -32, 12, 16);
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 1;
+  ctx.strokeRect(-6.5, -32.5, 13, 17);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(-6, -28, 12, 2);
+  drawSegment(6, -30, armR, 4, 13, p.skin, '#a07050');
+  ctx.fillStyle = p.skin;
+  ctx.fillRect(-5, -42, 10, 10);
+  ctx.strokeStyle = '#111';
+  ctx.strokeRect(-5.5, -42.5, 11, 11);
+  ctx.fillStyle = p.hair;
+  ctx.fillRect(-5, -42, 10, 3);
+  ctx.fillRect(-5, -39, 1, 2);
+  ctx.fillRect(4, -39, 1, 2);
+  ctx.fillStyle = p.band || p.shirt;
+  ctx.fillRect(-5, -39, 10, 1);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-1, -37, 1, 2);
+  ctx.fillRect(2, -37, 1, 2);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawName(p) {
+  const nm = p === player ? playerName : (online.on ? online.oppName : '');
+  if (!nm) return;
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'center';
+  const y = Math.max(12, p.y - (p.diveTimer > 0 ? 30 : PLAYER_H * bigScale(p) + 12));
+  const x = clamp(p.x, camX + 36, camX + VW - 36);
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineJoin = 'round';
+  ctx.strokeText(nm, x, y);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(nm, x, y);
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) + amt, g = ((n >> 8) & 0xFF) + amt, b = (n & 0xFF) + amt;
+  r = Math.max(0, Math.min(255, r));
+  g = Math.max(0, Math.min(255, g));
+  b = Math.max(0, Math.min(255, b));
+  return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+}
+
+function drawSegment(jx, jy, angle, w, h, color, outline) {
+  ctx.save();
+  ctx.translate(jx, jy);
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.fillRect(-w/2, 0, w, h);
+  ctx.strokeStyle = outline || '#111';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-w/2 - 0.5, -0.5, w + 1, h + 1);
+  ctx.restore();
+}
+
+function drawBall() {
+if (ball.fastMo && Math.random() < 0.7) spawnParticles(ball.x, ball.y, '#ff9a3c', 1, 2);
+if (ball.ignoreBlock) {
+  ctx.fillStyle = 'rgba(255, 50, 0, 0.6)';
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r * 2, 0, Math.PI * 2);
+  ctx.fill();
+  if (Math.random() < 0.5) spawnParticles(ball.x, ball.y, '#ff0000', 1, 2);
+}
+  const shadowScale = Math.max(0.3, 1 - (GROUND_Y - ball.y) / 220);
+  const shadowAlpha = Math.max(0.05, 0.42 * shadowScale);
+  ctx.fillStyle = 'rgba(0,0,0,' + shadowAlpha + ')';
+  ctx.beginPath();
+  ctx.ellipse(ball.x, GROUND_Y + 2, ball.r * 1.3 * shadowScale, ball.r * 0.4 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (ball.missile && Math.random() < 0.8) spawnParticles(ball.x, ball.y, '#ff7a1a', 1, 1.2);   // rastro de fogo do míssil
+  // destaque da bola: círculo claro maior ao redor
+  if (glowOn) {
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (ball.trail.length > 1 && (Math.abs(ball.vx) + Math.abs(ball.vy)) > 3) {
+    const L = modeIs('frenetic') ? Math.floor((ball.frenTouches || 0) / 2) : 0;   // Frenético: rastro mais forte a cada 2 toques
+    for (let i = 0; i < ball.trail.length; i++) {
+      const t = ball.trail[i];
+      const a = Math.min(0.9, (i / ball.trail.length) * (0.4 + 0.15 * L));
+      ctx.fillStyle = ball.missile ? 'rgba(255,120,30,' + a + ')' : (L > 0 ? 'rgba(255,140,60,' + a + ')' : 'rgba(255,220,120,' + a + ')');
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, ball.r * (i / ball.trail.length) * (0.85 + 0.1 * L), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const bx = Math.round(ball.x), by = Math.round(ball.y);
+  ctx.fillStyle = ball.missile ? '#1a1a1a' : '#ffffff';   // Míssil armado: bola preta
+  if (ball.missile) { ctx.shadowColor = 'rgba(255,120,30,0.95)'; ctx.shadowBlur = 10; }
+  ctx.beginPath(); ctx.arc(bx, by, ball.r, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.rotate(ball.rotation);
+  ctx.fillStyle = '#3a6ab8';
+  ctx.beginPath(); ctx.arc(0, 0, ball.r * 0.82, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(0, 0, ball.r * 0.55, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#f0c040';
+  ctx.beginPath(); ctx.arc(0, 0, ball.r * 0.3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = '#1a1a2a';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(bx, by, ball.r + 0.5, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawMarker(wx, wy, kind) {
+  const sx = wx - camX, sy = wy;
+  const mg = kind === 'ball' ? BALL_R : 14;
+  if (sx >= -mg && sx <= VW + mg && sy >= -mg) return;
+  const ex = clamp(sx, 18, VW - 18);
+  const ey = clamp(sy, 16, GROUND_Y - 40);
+  const ang = Math.atan2(sy - ey, sx - ex);
+  const dist = Math.hypot(sx - ex, sy - ey);
+  const k = Math.max(0.6, 1 - dist / 500);
+  const bob = Math.sin(performance.now() / 120) * 1.5;
+  const col = kind === 'ball' ? '#ffdd33' : '#00e0b0';
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#1a1a2a';
+  ctx.save();
+  ctx.translate(ex, ey);
+  ctx.rotate(ang);
+  ctx.translate(bob, 0);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(11 * k, 0); ctx.lineTo(-3 * k, -7 * k); ctx.lineTo(-3 * k, 7 * k);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+  const ix = clamp(ex - Math.cos(ang) * 18, 16, VW - 16);
+  const iy = clamp(ey - Math.sin(ang) * 18, 30, GROUND_Y - 30);
+  if (kind === 'ball') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ix, iy, 5 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a6ab8';
+    ctx.beginPath(); ctx.arc(ix, iy, 2.5 * k, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#00b894';
+    ctx.fillRect(ix - 4, iy - 3, 8, 9); ctx.strokeRect(ix - 4.5, iy - 3.5, 9, 10);
+    ctx.fillStyle = '#e8b088';
+    ctx.beginPath(); ctx.arc(ix, iy - 7, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(Math.round(dist / 10) + 'm', ix, iy + 17);
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ============ HUD ============
+function updateHUD() {
+  document.getElementById('hud-p').textContent = scores[0];
+  document.getElementById('hud-a').textContent = scores[1];
+  const s = setsToWin > 1 ? ('Sets: ' + setsWon[0] + ' × ' + setsWon[1]) : '';
+  document.getElementById('hud-sets').textContent = s;
+}
+
+function updateButtonLabels() {
+  const sa = document.getElementById('sub-a');
+  const sb = document.getElementById('sub-b');
+  const sc = document.getElementById('sub-c');
+  if (state === 'serving' && server === player.side) {
+    sa.textContent = 'SACAR';
+    sb.textContent = ballActive ? 'CORTAR' : 'TOSSIR';
+    sc.textContent = player.onGround ? 'MERGULHO' : 'SAQUE';
+  } else if (!player.onGround) {
+    sa.textContent = 'CORTAR';
+    sb.textContent = 'BLOQ';
+    sc.textContent = 'T.VOADOR';
+  } else {
+    sa.textContent = 'TOQUE';
+    sb.textContent = 'LEVANTAR';
+    sc.textContent = 'MERGULHO';
+  }
+}
+
+// ============ GAME LOOP ============
+let lastTime = 0;
+let acc = 0;
+function gameLoop(now) {
+  requestAnimationFrame(gameLoop);
+  if (!lastTime) lastTime = now;
+  acc += now - lastTime;
+  lastTime = now;
+  let safety = 0;
+  while (acc >= FRAME_MS && safety < 4) {
+    update();
+    acc -= FRAME_MS;
+    safety++;
+  }
+  if (safety >= 4) acc = 0;
+  render();
+}
+
+// ============ MENU / MATCH ============
+function randPower(list) { const l = list.filter(x => x.id !== 'na'); return l[Math.floor(Math.random() * l.length)]; }
+function clearPowers(q) { q.hjReady = false; q.passive = 'na'; q.active = 'na'; q.cdMax = 0; q.cdTimer = 0; q.effectTimer = 0; q.slowTimer = 0; }
+function giveRandomPowers(q) {
+  clearPowers(q);
+  q.passive = randPower(PASSIVES).id; q.active = randPower(ACTIVES).id;
+  q.cdMax = ACTIVES.find(x => x.id === q.active).cd * (q.passive === 'habil' ? 0.6 : 1);
+  q.cdTimer = Math.random() * q.cdMax; // IA começa com um pouco de barra
+}
+function setupPowers() {
+  if (online.on) { clearPowers(player); clearPowers(ally); clearPowers(ai); clearPowers(ai2); applyPw(player, online.myPw); applyPw(ai, online.oppPw); return; }
+  clearPowers(player); clearPowers(ally); clearPowers(ai); clearPowers(ai2);
+  player.passive = cfgPowers.passive; player.active = cfgPowers.active;
+  player.cdMax = (ACTIVES.find(x => x.id === player.active)?.cd || 0) * (player.passive === 'habil' ? 0.6 : 1);
+  if (cfgPowers.ai === 'yes') { giveRandomPowers(ai); if (mode2v2) giveRandomPowers(ai2); }
+}
+function startMatch(is2v2, special) {
+  if (online.on && !online.starting) return;
+  initAudio();
+  cameraZoom = zoomSel;
+  specialMode = special || 'none';
+  lightCd = 270; lightning = null;
+  playerName = document.getElementById('name-input').value.trim().slice(0, 12);
+  try { localStorage.setItem('volei-nome', playerName); } catch (e) {}
+  setsWon = [0, 0];
+  scores = [0, 0];
+  currentSet = 0;
+  resetAiMem();
+  // Sorteio da Chuva
+rainParticles = [];
+rainActive = Math.random() < 0.5; // 50% de chance de chover
+if (rainActive) {
+  rainIntensity = Math.random() < 0.35 ? 1 : 0; // 35% forte, 65% fraca
+}
+if (currentTime === 'afternoon') {            // Tarde: sempre chove, 50% fraca e 50% forte
+  rainActive = true;
+  rainIntensity = Math.random() < 0.5 ? 1 : 0;
+}
+if (specialMode === 'storm') { rainActive = true; rainIntensity = 1; }   // Tempestade: sempre chuva forte
+if (specialMode === 'lunar') rainActive = false;   // Gravidade Lunar: sem chuva
+  if (online.on) { rainActive = false; rainIntensity = 0; rainParticles = []; }   // online 1v1: sem chuva
+  mode2v2 = !!is2v2;
+  setupPowers();
+  { const lt = document.getElementById('left-tab'); if (lt) { lt.classList.remove('open'); lt.style.display = 'none'; } }
+  if (mode2v2) {
+    difficulty = cfg2.enemy;
+    allyDifficulty = cfg2.ally;
+    ally.diffKey = cfg2.ally;
+    applyPersonality(cfg2.pers);
+    ai.homeShift = -0.14; ai.blocker = true; ai.tRole = 'att';
+    ai2.homeShift = 0.2; ai2.blocker = false; ai2.tRole = 'rcv';
+    enemyDifficulty = cfg2.enemy;
+    setField(cfg2.field);
+  } else {
+    difficulty = diff1v1;
+    ai.homeShift = 0; ai.blocker = true; ai.tRole = null;
+    setField(fieldSetting);
+  }
+  rollCoop();
+  server = 0;
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('gameover').classList.remove('active');
+  document.getElementById('hud').classList.add('active');
+  document.getElementById('controls').classList.add('active');
+  updateHUD();
+  startPoint();
+}
+
+function showMenu() {
+  { const lt = document.getElementById('left-tab'); if (lt) lt.style.display = ''; }
+  state = 'menu';
+  document.getElementById('side-tab').classList.remove('open');
+  document.getElementById('modes-tab').classList.remove('open');
+  document.getElementById('modes-chev').textContent = '▶';
+  document.getElementById('tab-chev').textContent = '▶';
+  camX = 0;
+  ballActive = false;
+  document.getElementById('menu').classList.remove('hidden');
+  document.getElementById('gameover').classList.remove('active');
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('controls').classList.remove('active');
+}
+
+document.querySelectorAll('#diff-options .opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#diff-options .opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    difficulty = btn.dataset.diff;
+    diff1v1 = difficulty;
+  });
+});
+document.querySelectorAll('#set-options .opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#set-options .opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    setsToWin = parseInt(btn.dataset.sets);
+  });
+});
+document.querySelectorAll('#field-options .opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#field-options .opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    fieldSetting = parseFloat(btn.dataset.field);
+  });
+});
+document.getElementById('play-btn').addEventListener('click', () => { initAudio(); startMatch(); });
+document.getElementById('glow-btn').addEventListener('click', e => {
+  glowOn = !glowOn;
+  e.currentTarget.textContent = 'Brilhar Personagens e bola? ' + (glowOn ? 'On' : 'Off');
+});
+document.getElementById('play-again-btn').addEventListener('click', () => { initAudio(); if (online.on) onLeave(); showMenu(); });
+
+// ============ BUTTONS ============
+function strikeLightning() {
+  const sx = COURT_LEFT + 20 + Math.random() * (COURT_RIGHT - COURT_LEFT - 40);
+  lightning = { x: sx, t: 14 };
+  activePlayers().forEach(q => { if (Math.abs(q.x - sx) < 24) q.stunT = 60; });   // atordoa 1s
+  camera.shake = 8; camera.shakeMag = 3;
+}
+function drawLightning() {
+  if (!lightning || lightning.t <= 0) return;
+  const a = Math.min(1, lightning.t / 10);
+  ctx.strokeStyle = 'rgba(255,250,200,' + a + ')';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let x = lightning.x; ctx.moveTo(x, 0);
+  for (let y = 0; y < GROUND_Y; y += 12) { x += (Math.random() - 0.5) * 10; ctx.lineTo(x, y); }
+  ctx.lineTo(lightning.x, GROUND_Y); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,' + (0.22 * a) + ')';
+  ctx.fillRect(0, 0, WW, GROUND_Y);
+}
+const POWER_DUR = { serve: 300, slow: 300, block: 300, lift: 300, spike: 300, giant: 600, colossal: 600, stag: 420 }; // todos duram 5s (300 frames a 60fps)
+function usePower(p) {
+  if (p.active === 'na' || p.cdTimer > 0 || (state !== 'playing' && state !== 'serving')) return;
+  p.cdTimer = p.cdMax;
+  p.effectTimer = POWER_DUR[p.active] || 0;
+  if (p.active === 'serve') spawnParticles(p.x, p.y, '#ff9a3c', 16, 4);
+  if (p.active === 'slow') {
+    oppsOf(p.side).forEach(o => o.slowTimer = 300); // 5s constante
+    spawnParticles(p.x, p.y, '#6ea8ff', 20, 5);
+  }
+  if (p.active === 'block') spawnParticles(p.x, p.y, '#2ecc71', 15, 4);
+  if (p.active === 'lift') spawnParticles(p.x, p.y, '#00ffff', 15, 4);
+  if (p.active === 'spike') spawnParticles(p.x, p.y, '#ff4040', 15, 4);
+  if (p.active === 'giant') spawnParticles(p.x, p.y, '#ffcc00', 20, 5);
+}
+function bindButton(id, key) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    initAudio();
+    if (key === 'jump') pressed.jump = true;
+    else if (key === 'a') pressed.a = true;
+    else if (key === 'b') pressed.b = true;
+    else if (key === 'c') pressed.c = true;
+    btn.classList.add('active');
+  });
+  const up = e => { e.preventDefault(); btn.classList.remove('active'); };
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointercancel', up);
+  btn.addEventListener('pointerleave', up);
+}
+bindButton('btn-a', 'a');
+bindButton('btn-jump', 'jump');
+bindButton('btn-b', 'b');
+bindButton('btn-c', 'c');
+const btnY = document.getElementById('btn-y');
+btnY.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  localPower();
+});
+
+document.getElementById('btn-y').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); localPower();
+});
+// ============ JOYSTICK ============
+const joystickZone = document.getElementById('joystick-zone');
+const joystickBase = document.getElementById('joystick-base');
+const joystickKnob = document.getElementById('joystick-knob');
+
+joystickZone.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (joystickActive) return;
+  initAudio();
+  const pt = toStage(e);
+  joystickActive = true;
+  joystickPointerId = e.pointerId;
+  joystickBaseX = pt.x;
+  joystickBaseY = pt.y;
+  joystickBase.style.display = 'block';
+  joystickKnob.style.display = 'block';
+  joystickBase.style.left = pt.x + 'px';
+  joystickBase.style.top = pt.y + 'px';
+  joystickKnob.style.left = pt.x + 'px';
+  joystickKnob.style.top = pt.y + 'px';
+  try { joystickZone.setPointerCapture(e.pointerId); } catch(err) {}
+});
+
+joystickZone.addEventListener('pointermove', e => {
+  if (!joystickActive || e.pointerId !== joystickPointerId) return;
+  e.preventDefault();
+  const pt = toStage(e);
+  const dx = pt.x - joystickBaseX;
+  const dy = pt.y - joystickBaseY;
+  const maxD = 55;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const cdist = Math.min(dist, maxD);
+  const ang = Math.atan2(dy, dx);
+  joystickKnob.style.left = (joystickBaseX + Math.cos(ang) * cdist) + 'px';
+  joystickKnob.style.top  = (joystickBaseY + Math.sin(ang) * cdist) + 'px';
+  const dz = 6;
+  if (Math.abs(dx) < dz) { joystickDir = 0; input.left = input.right = false; }
+  else {
+    joystickDir = Math.sign(dx) * Math.min(1, (Math.abs(dx) - dz) / (24 - dz));
+    input.left = joystickDir < -0.08;
+    input.right = joystickDir > 0.08;
+  }
+});
+
+function endJoystick(e) {
+  if (e && joystickPointerId !== null && e.pointerId !== joystickPointerId) return;
+  joystickActive = false;
+  joystickPointerId = null;
+  joystickDir = 0;
+  input.left = input.right = false;
+  joystickBase.style.display = 'none';
+  joystickKnob.style.display = 'none';
+}
+joystickZone.addEventListener('pointerup', endJoystick);
+joystickZone.addEventListener('pointercancel', endJoystick);
+
+// ============ TECLADO (testes) ============
+document.addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') {
+    if (e.key === 'Enter') e.target.blur();
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') input.left = true;
+  if (k === 'arrowright' || k === 'd') input.right = true;
+  if (k === 'arrowup' || k === 'w' || k === ' ') { pressed.jump = true; e.preventDefault(); }
+  if (k === 'j') pressed.a = true;
+  if (k === 'k') pressed.b = true;
+  if (k === 'l') pressed.c = true;
+  if (k === 'y') localPower();
+  if (k === 'enter' && state === 'menu' && !online.on) startMatch();
+});
+document.addEventListener('keyup', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') input.left = false;
+  if (k === 'arrowright' || k === 'd') input.right = false;
+});
+
+document.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+
+// ============ MANUAL / NOME ============
+const MANUAL = [
+  { t: 'CONTROLES', items: [
+    '<b>Mover:</b> joystick à esquerda <span class="k">(← → ou A D)</span>. Trocar de direção dá um impulso extra.',
+    '<b>↑ Pular:</b> <span class="k">(W, ↑ ou Espaço)</span>.',
+    '<b>A</b> Saque / Toque / Cortar <span class="k">(tecla J)</span>.',
+    '<b>B</b> Levantar / Bloquear <span class="k">(tecla K)</span>.',
+    '<b>C</b> Mergulho / Toque Voador <span class="k">(tecla L)</span>.'
+  ]},
+  { t: 'SAQUE E TOQUE', items: [
+    '<b>Saque:</b> no início do ponto, <b>A</b> saca direto. Ou <b>B</b> lança a bola e, com ela no ar, <b>B</b> de novo dá um saque cortado (rápido e rasante).',
+    '<b>Toque (A no chão):</b> manda a bola pro campo rival. Joystick em direção à rede = mais fundo; para trás = mais curto.',
+    '<b>Levantar (B no chão):</b> a bola sobe alta e quase parada, ideal para armar o corte.'
+  ]},
+  { t: 'ATAQUE, DEFESA E REGRAS', items: [
+    '<b>Cortar (A no ar):</b> pancada forte e rápida no campo rival.',
+    '<b>Bloquear (B no ar, junto da rede):</b> a bola perde força e cai logo.',
+    'Chegar bem perto da bola também rebate sozinho.',
+    'Sets de <b>7 pontos</b>. Bola no chão do rival = ponto. A bola perde força ao bater na rede.',
+    'A IA aprende com os pontos que perde: varie o jogo!'
+  ]},
+  { t: 'MODO 2v2 (ABA DA DIREITA)', items: [
+    'Toque na seta <b>2v2</b> (canto direito) para abrir a aba. Escolha a IA inimiga, a IA colega, a personalidade e o campo, e aperte <b>INICIAR</b>.',
+    '<b>Defensora</b> (azul): Toque no chão e Toque Voador. Fica mais atrás.',
+    '<b>Suporte</b> (verde): Mergulha e faz Levante, alternando. Levanta a bola para você atacar e espera; só salva se você não chegar. Fica no meio.',
+    '<b>Ofensiva</b> (vermelha): Corta e Bloqueia, colada na rede. Fica na frente.',
+  ]},
+  { t: 'IA INIMIGA E CAMPO (2v2)', items: [
+    'A dupla inimiga trabalha em equipe: quem recebe levanta e o parceiro corta. Médio: 50% do tempo. Difícil: 75%. Hardcore: 90%.',
+    'Fora de equipe, os dois vão na mesma bola e se atrapalham.',
+    'Campo <b>1,5x</b>: a área de fora é 25% do campo normal. <b>2x</b>: o mesmo campo, com a área de fora em 50%.'
+  ]},
+  { t: 'MERGULHO E TOQUE VOADOR (C)', items: [
+    '<b>Mergulho (C no chão):</b> dash rápido rente ao chão, na direção do joystick (ou da bola). Se alcançar a bola, ela é levantada como no Levante, só que <b>20% mais alta</b>. Tem uma recarga curta.',
+    '<b>Toque Voador (C no ar):</b> o mesmo Toque do chão (A), só que no ar.',
+    '<b>No saque:</b> C no ar funciona como o botão de Saque, também no ar.'
+  ]},
+  { t: 'QUADRA E TEMPO', items: [
+    'No menu, use as <b>setas ◀ ▶</b> para trocar entre as <b>5 quadras</b>: Praia, Ginásio, Street, Olímpica e Basquete.',
+    'Clique nos <b>3 ícones de tempo</b> (sol, sol vaporwave, lua) para escolher <b>Dia</b>, <b>Tarde</b> ou <b>Noite</b>.',
+    'O botão <b>?</b> à esquerda sorteia uma quadra; o <b>?</b> à direita sorteia um tempo. A escolha é salva automaticamente.'
+  ]}
+];
+let manualPage = 0;
+function renderManual() {
+  const pg = MANUAL[manualPage];
+  document.getElementById('manual-title').textContent = '📖 ' + pg.t;
+  document.getElementById('manual-body').innerHTML = pg.items.map(i => '<li>' + i + '</li>').join('');
+  document.getElementById('man-page').textContent = (manualPage + 1) + ' / ' + MANUAL.length;
+}
+document.getElementById('manual-btn').addEventListener('click', () => {
+  manualPage = 0; renderManual();
+  document.getElementById('manual').classList.add('open');
+});
+document.getElementById('manual-close').addEventListener('click', () => {
+  document.getElementById('manual').classList.remove('open');
+});
+document.getElementById('man-prev').addEventListener('click', () => {
+  manualPage = (manualPage + MANUAL.length - 1) % MANUAL.length; renderManual();
+});
+document.getElementById('man-next').addEventListener('click', () => {
+  manualPage = (manualPage + 1) % MANUAL.length; renderManual();
+});
+try {
+  const saved = localStorage.getItem('volei-nome');
+  if (saved) document.getElementById('name-input').value = saved;
+} catch (e) {}
+
+// ============ ABA 2v2 ============
+(function () {
+  const tab = document.getElementById('side-tab');
+  const chev = document.getElementById('tab-chev');
+  document.getElementById('tab-arrow').addEventListener('click', () => {
+    const open = tab.classList.toggle('open');
+    chev.textContent = open ? '◀' : '▶';
+  });
+  function group(id, key, parse) {
+    document.querySelectorAll('#' + id + ' .opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#' + id + ' .opt').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        cfg2[key] = parse ? parse(btn.dataset.v) : btn.dataset.v;
+      });
+    });
+  }
+  group('t-enemy', 'enemy');
+  group('t-ally', 'ally');
+  group('t-pers', 'pers');
+  group('t-field', 'field', parseFloat);
+  document.getElementById('tab-start').addEventListener('click', () => {
+    initAudio();
+    tab.classList.remove('open');
+    chev.textContent = '▶';
+    startMatch(true);
+  });
+})();
+
+// ============ ZOOM DA CÂMERA ============
+document.querySelectorAll('#zoom-options .opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#zoom-options .opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    zoomSel = parseFloat(btn.dataset.zoom);
+  });
+});
+
+// ============ ABA MODOS ESPECIAIS ============
+(function () {
+  const tab = document.getElementById('modes-tab');
+  const chev = document.getElementById('modes-chev');
+  document.getElementById('modes-arrow').addEventListener('click', () => {
+    const open = tab.classList.toggle('open');
+    chev.textContent = open ? '◀' : '▶';
+  });
+  document.getElementById('tab-arrow').addEventListener('click', () => {   // não deixa as duas abas abertas juntas
+    tab.classList.remove('open'); chev.textContent = '▶';
+  });
+  document.querySelectorAll('#m-sel .opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#m-sel .opt').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      modeSel = btn.dataset.v;
+    });
+  });
+  document.getElementById('modes-start').addEventListener('click', () => {
+    initAudio();
+    tab.classList.remove('open');
+    chev.textContent = '▶';
+    startMatch(false, modeSel);
+  });
+})();
+
+// ============ ABA ESQUERDA DE PODERES ============
+(function () {
+  const leftTab = document.getElementById('left-tab');
+  const leftChev = document.getElementById('left-tab-chev');
+  
+  // 1. DESCE A ABA E FORÇA ELA A FICAR NA FRENTE DO MENU
+  if (leftTab) {
+    leftTab.style.top = '60px';      // Desce 60 pixels
+    leftTab.style.bottom = '60px';   // Mantém o tamanho
+    leftTab.style.zIndex = '999';    // Fica na frente de tudo
+  }
+
+  // 2. ABRE E FECHA A ABA
+  const arrow = document.getElementById('left-tab-arrow');
+  if (arrow) {
+    arrow.addEventListener('click', (e) => {
+      e.preventDefault(); // Evita que o clique vaze para o menu
+      const open = leftTab.classList.toggle('open');
+      leftChev.textContent = open ? '◀' : '▶';
+    });
+  }
+
+  // 3. CRIA OS CARDS DE PODERES
+  function buildPowerCards() {
+    const gridP = document.getElementById('p-passives');
+    const gridA = document.getElementById('p-actives');
+    if (!gridP || !gridA) return;
+    
+    gridP.innerHTML = ''; gridA.innerHTML = '';
+
+    PASSIVES.forEach(pow => {
+      const btn = document.createElement('div');
+      btn.className = 'power-card' + (cfgPowers.passive === pow.id ? ' selected' : '');
+      btn.dataset.rar = pow.r;
+      btn.innerHTML = `<b>${pow.id === 'na' ? 'N/A' : pow.n}</b><br>${pow.id === 'na' ? '' : pow.r}`;
+      btn.onclick = () => { cfgPowers.passive = pow.id; buildPowerCards(); };
+      gridP.appendChild(btn);
+    });
+
+    ACTIVES.forEach(pow => {
+      const btn = document.createElement('div');
+      btn.className = 'power-card' + (cfgPowers.active === pow.id ? ' selected' : '');
+      btn.dataset.rar = pow.r;
+      btn.innerHTML = `<b>${pow.id === 'na' ? 'N/A' : pow.n}</b><br>${pow.id === 'na' ? '' : pow.r}`;
+      btn.onclick = () => { cfgPowers.active = pow.id; buildPowerCards(); };
+      gridA.appendChild(btn);
+    });
+  }
+
+  // 4. BOTÃO SIM/NÃO DA IA
+  document.querySelectorAll('#p-ai .opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#p-ai .opt').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      cfgPowers.ai = btn.dataset.v;
+    });
+  });
+
+  buildPowerCards();
+
+  // 5. SWIPE PARA CIMA/BAIXO (funciona também com o palco girado no celular)
+  const panel = leftTab.querySelector('.left-panel');
+  let sy = 0, st = 0, pid = null, dragging = false, moved = false, suppress = false;
+  panel.addEventListener('pointerdown', e => { pid = e.pointerId; sy = toStage(e).y; st = panel.scrollTop; dragging = false; moved = false; });
+  panel.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    const dy = toStage(e).y - sy;
+    if (!dragging && Math.abs(dy) > 8) { dragging = true; try { panel.setPointerCapture(pid); } catch (_) {} }
+    if (dragging) { panel.scrollTop = st - dy; moved = true; }
+  });
+  const endDrag = e => {
+    if (e.pointerId !== pid) return;
+    if (dragging) { try { panel.releasePointerCapture(pid); } catch (_) {} }
+    pid = null; dragging = false;
+    if (moved) { suppress = true; setTimeout(() => { suppress = false; }, 60); }
+  };
+  panel.addEventListener('pointerup', endDrag);
+  panel.addEventListener('pointercancel', endDrag);
+  panel.addEventListener('click', e => { if (suppress) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+ 
+
+// ============ ONLINE (PeerJS) ============
+const ON_NA = { passive:'na', active:'na' };
+const online = { on:false, inGame:false, role:null, peer:null, conn:null, code:'', hostName:'', guestName:'', oppName:'', side:0, sets:1, pwOn:true, guestPw:ON_NA, myPw:ON_NA, oppPw:ON_NA, rin:{m:0,je:-1,ae:-1,be:-1,ce:-1,ye:-1}, frame:0, seq:0, pending:[], ping:0, lastSeen:0, pingTimer:null, evq:[], snapBuf:[], lastWinner:-1, pendY:false, starting:false, pwTick:0, lastPw:'' };
+const ON_WIN = 12; // frames (200 ms) que um comando do visitante fica válido, para compensar o ping
+const ON_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function onNewCode() { let c = ''; for (let i = 0; i < 5; i++) c += ON_CHARS[Math.floor(Math.random() * ON_CHARS.length)]; return c; }
+function onName() { return document.getElementById('name-input').value.trim().slice(0, 12); }
+function onPwNow() { return { passive: cfgPowers.passive, active: cfgPowers.active }; }
+function onEsc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+function onView(id) { ['ov-choice', 'ov-join', 'ov-party'].forEach(v => document.getElementById(v).classList.toggle('on', v === id)); }
+function onMsg(t) { document.getElementById('join-status').textContent = t; document.getElementById('party-msg').textContent = t; }
+function onCopy(o) { return JSON.parse(JSON.stringify(o)); }
+function onParse(v) { return v === 'true' ? true : v === 'false' ? false : Number(v); }
+function applyPw(q, pw) {
+  q.passive = pw.passive; q.active = pw.active;
+  q.cdMax = (ACTIVES.find(x => x.id === q.active)?.cd || 0) * (q.passive === 'habil' ? 0.6 : 1);
+  q.cdTimer = 0;
+}
+function localPower() { if (online.inGame && online.role === 'guest') online.pendY = true; else usePower(player); }
+function onToggleTab(id) {
+  ['side-tab', 'on1-tab', 'on2-tab'].forEach(t => { const el = document.getElementById(t); if (el) { if (t === id) el.classList.toggle('open'); else el.classList.remove('open'); } });
+}
+
+function renderParty() {
+  const host = online.role === 'host';
+  document.getElementById('party-code').textContent = 'Código: ' + online.code.toUpperCase();
+  document.getElementById('party-slots').innerHTML =
+    '<div style="font-size:12px">' + onEsc(online.hostName || 'Host1') + ' <span style="color:#ffcc00">· Host</span></div>' +
+    '<div style="font-size:12px">' + (online.guestName ? onEsc(online.guestName) : 'Aguardando jogador...') + '</div>';
+  const row = (k, label, opts) => '<div class="menu-label" style="margin-top:4px">' + label + '</div><div class="options">' +
+    opts.map(([v, t]) => '<button class="opt' + (String(online[k]) === String(v) ? ' selected' : '') + '" data-k="' + k + '" data-v="' + v + '"' + (host ? '' : ' disabled') + '>' + t + '</button>').join('') + '</div>';
+  document.getElementById('party-opts').innerHTML =
+    row('pwOn', 'Poderes?', [[true, 'Sim'], [false, 'Não']]) +
+    row('side', 'Local do Host?', [[0, 'Esquerda'], [1, 'Direita']]) +
+    row('sets', 'Sets? (1 a 3)', [[1, '1'], [2, '2'], [3, '3']]);
+  document.getElementById('btn-start').disabled = !(host && online.conn);
+}
+document.getElementById('party-opts').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]');
+  if (!b || online.role !== 'host' || online.inGame) return;
+  online[b.dataset.k] = onParse(b.dataset.v);
+  onSendParty(); renderParty();
+});
+function onSendParty() {
+  if (online.conn && online.conn.open && online.role === 'host') {
+    online.conn.send({ t:'party', hostName: online.hostName, guestName: online.guestName, side: online.side, sets: online.sets, pwOn: online.pwOn });
+  }
+}
+
+// ---- host
+function onHostCreate() {
+  onClose();
+  online.on = true; online.role = 'host';
+  online.code = onNewCode();
+  online.hostName = onName() || 'Host1';
+  online.guestName = ''; online.side = 0; online.sets = 1; online.pwOn = true;
+  onHostPeer();
+  onView('ov-party'); renderParty(); onMsg('Aguardando jogador...');
+}
+function onHostPeer() {
+  const peer = new Peer('vp1-' + online.code.toLowerCase());
+  online.peer = peer;
+  peer.on('connection', conn => {
+    if (online.conn) { conn.close(); return; }
+    online.conn = conn;
+    onStartPing();
+    conn.on('data', onHostMsg);
+    conn.on('close', () => {
+      if (online.conn !== conn) return;
+      online.conn = null; online.guestName = '';
+      if (online.inGame) { alert('O outro jogador saiu da partida.'); onLeave(); showMenu(); }
+      else { renderParty(); onMsg('Jogador saiu. Aguardando...'); }
+    });
+  });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') { peer.destroy(); online.code = onNewCode(); onHostPeer(); renderParty(); }
+    else onMsg('Erro de conexão: ' + err.type);
+  });
+}
+function onHostMsg(m) {
+  if (onPingMsg(m)) return;
+  if (m.t === 'join') { online.guestName = m.name || 'Visitante'; online.guestPw = m.pw || ON_NA; onSendParty(); renderParty(); onMsg(''); }
+  else if (m.t === 'pw') { online.guestPw = m.pw || ON_NA; }
+  else if (m.t === 'in') {
+    const r = online.rin, f = online.frame;
+    r.m = Math.max(-1, Math.min(1, Number(m.m) || 0));   // validação: não aceita movimento fora de -1..1
+    if (m.seq) r.seq = m.seq;
+    if (m.j) r.je = f + onWin();
+    if (m.a) r.ae = f + onWin();
+    if (m.b) r.be = f + onWin();
+    if (m.c) r.ce = f + onWin();
+    if (m.y) r.ye = f + onWin();
+  }
+}
+function onHostStart() {
+  if (!online.conn || !online.conn.open || online.starting || online.inGame) return;
+  const pwOn = online.pwOn;
+  const m = { t:'start', hostName: online.hostName, guestName: online.guestName, side: online.side, sets: online.sets, pwOn: pwOn,
+    hp: pwOn ? onPwNow() : ON_NA, gp: pwOn ? online.guestPw : ON_NA,
+    field: fieldSetting, court: currentCourt, time: currentTime, special: modeSel };
+  online.conn.send(m);
+  onBegin(m, true);
+}
+function onHostSend() {
+  online.frame++;
+  const c = online.conn;
+  if (!c || !c.open || !online.inGame) return;
+  const tr = ball.trail; ball.trail = tr ? tr.slice(-24) : [];
+  const b = onCopy(ball); ball.trail = tr;
+  c.send({ t:'snap', h: onCopy(player), g: onCopy(ai), b: b,
+    st: state, sc: scores.slice(), sw: setsWon.slice(), cs: currentSet, sv: server, rs: rallySpeed,
+    ba: ballActive, sts: serveTossed, to: touches.slice(), ra: onCopy(rally), ot: outTimer,
+    li: lightning ? onCopy(lightning) : null, lc: lightCd, rn: rainActive, ri: rainIntensity, sm: specialMode,
+    sh: camera.shake, lw: online.lastWinner, po: pointOut, ox: outX, ak: online.rin.seq || 0, ev: online.evq.splice(0) });
+}
+// controle remoto: aplica o input do convidado ao objeto da IA, pelas mesmas regras do jogador
+function onlineRemoteControls() {
+  const r = online.rin;
+  const sp = player, sl = input.left, sr = input.right, sj = joystickActive, sd = joystickDir;
+  const pj = pressed.jump, pa = pressed.a, pb = pressed.b, pc = pressed.c;
+  const f = online.frame;
+  const yy = r.ye >= f; if (yy) r.ye = -1;
+  player = ai;
+  input.left = false; input.right = false; joystickActive = true; joystickDir = r.m;
+  pressed.jump = r.je >= f; pressed.a = r.ae >= f; pressed.b = r.be >= f; pressed.c = r.ce >= f;
+  const pa0 = pressed.a, pb0 = pressed.b, pc0 = pressed.c, hc0 = ai.hitCooldown;
+  try {
+    if (yy) usePower(ai);
+    updatePlayerControls();
+    if (pressed.jump === false && r.je >= f) r.je = -1;   // pulo consumido: não repete
+    if (ai.hitCooldown > hc0) {                          // toque de fato aconteceu: encerra a janela desse botão
+      if (pa0) r.ae = -1;
+      if (pb0) r.be = -1;
+      if (pc0) r.ce = -1;
+    }
+  } finally {
+    player = sp; input.left = sl; input.right = sr; joystickActive = sj; joystickDir = sd;
+    pressed.jump = pj; pressed.a = pa; pressed.b = pb; pressed.c = pc;
+  }
+}
+
+// ---- convidado
+function onJoin() {
+  const code = document.getElementById('online-code').value.trim().toLowerCase();
+  if (code.length < 4) { onMsg('Digite o código da sala.'); return; }
+  onClose();
+  online.on = true; online.role = 'guest'; online.code = code;
+  onMsg('Conectando...');
+  const peer = new Peer();
+  online.peer = peer;
+  peer.on('open', () => {
+    const conn = peer.connect('vp1-' + code, { reliable: true });
+    online.conn = conn;
+    conn.on('open', () => {
+      onStartPing();
+      conn.send({ t:'join', name: onName() || 'Visitante', pw: onPwNow() });
+      online.lastPw = JSON.stringify(onPwNow());
+      onView('ov-party'); renderParty(); onMsg('Aguardando o host começar...');
+    });
+    conn.on('data', onGuestMsg);
+    conn.on('close', () => {
+      if (online.conn !== conn) return;
+      const was = online.inGame;
+      onLeave();
+      if (was) { alert('A sala foi encerrada.'); showMenu(); }
+      onMsg('Sala encerrada.');
+    });
+  });
+  peer.on('error', err => { onMsg(err.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Erro: ' + err.type); });
+}
+function onGuestMsg(m) {
+  if (onPingMsg(m)) return;
+  if (m.t === 'party') {
+    online.hostName = m.hostName; online.guestName = m.guestName; online.side = m.side; online.sets = m.sets; online.pwOn = m.pwOn;
+    if (!online.inGame) renderParty();
+  }
+  else if (m.t === 'start') onBegin(m, false);
+  else if (m.t === 'snap') { if (online.inGame) onApplySnap(m); }
+  else if (m.t === 'bye') { onLeave(); if (online.inGame) showMenu(); onMsg('O host saiu da sala.'); }
+}
+function onApplySnap(s) {
+  const prev = state;
+  Object.assign(ai, s.h); Object.assign(ball, s.b);
+  online.snapBuf.push({ t: performance.now(), ax: s.h.x, ay: s.h.y, bx: s.b.x, by: s.b.y });
+  if (online.snapBuf.length > 40) online.snapBuf.shift();
+  if (s.ev) s.ev.forEach(onTouchFx);
+  scores = s.sc; setsWon = s.sw; currentSet = s.cs; server = s.sv; rallySpeed = s.rs;
+  ballActive = s.ba; serveTossed = s.sts; touches = s.to;
+  rally.length = 0; s.ra.forEach(r => rally.push(r));
+  outTimer = s.ot; outX = s.ox; pointOut = s.po; lightning = s.li; lightCd = s.lc;
+  rainActive = s.rn; rainIntensity = s.ri; specialMode = s.sm; camera.shake = s.sh;
+  online.lastWinner = s.lw;
+  state = s.st;
+  const px = player.x, py = player.y, pAnim = player.anim, pFace = player.facing;
+  Object.assign(player, s.g);
+  online.pending = online.pending.filter(q => q.seq > s.ak);
+  online.pending.forEach(q => predictStep(q));
+  if (Math.hypot(player.x - px, player.y - py) < 6) { player.x = px; player.y = py; }   // diferença pequena: mantém a previsão, sem tremor
+  player.anim = pAnim; player.facing = pFace;   // animação e direção locais, sem pular de quadro
+  if (s.st === 'gameOver' && prev !== 'gameOver') endMatch(s.lw);
+}
+// Previsão: aplica o comando no próprio personagem usando a mesma física do Player
+function predictStep(inp) {
+  if (state !== 'playing' && state !== 'serving') return;
+  const p = player;
+  const sgn = Math.abs(inp.m) > 0.08 ? Math.sign(inp.m) : 0;
+  if (sgn !== 0 && sgn !== p.lastDir) p.boost = 1;
+  p.lastDir = sgn;
+  p.boost *= 0.86;
+  let spd = p.passive === 'speed' ? 1.4 : (p.passive === 'legend' ? 1.3 : 1);
+  if (p.slowTimer > 0) spd *= 0.5;
+  if (giantOn(p)) spd *= 0.5;
+  if (colossalOn(p)) spd *= 0.25;
+  if (modeIs('lunar')) spd *= 0.75;
+  p.vx = inp.m * (3.5 + p.boost * 2.8) * spd;
+  if (inp.j && state === 'playing' && p.stunT <= 0 && p.diveTimer <= 0) p.jump();
+  p.update();
+}
+function onGuestFrame() {
+  const m = joystickActive ? joystickDir : ((input.right ? 1 : 0) - (input.left ? 1 : 0));
+  const c = online.conn;
+  const inp = { seq: ++online.seq, m: m, j: pressed.jump };
+  predictStep(inp);
+  online.pending.push(inp);
+  if (online.pending.length > 120) online.pending.shift();
+  if (c && c.open) {
+    c.send({ t:'in', seq: inp.seq, m: m, j: pressed.jump, a: pressed.a, b: pressed.b, c: pressed.c, y: online.pendY });
+    if (++online.pwTick >= 30) {
+      online.pwTick = 0;
+      const k = JSON.stringify(onPwNow());
+      if (k !== online.lastPw) { online.lastPw = k; c.send({ t:'pw', pw: onPwNow() }); }
+    }
+  }
+  online.pendY = false;
+  pressed.jump = false; pressed.a = false; pressed.b = false; pressed.c = false;
+  onInterpApply();
+  updateCamera(false); updateRain(); updateParticles(); updateHUD(); updateButtonLabels();
+}
+
+// ---- comum
+function onBegin(m, isHost) {
+  online.starting = true; localPlayer = null; online.snapBuf = []; online.evq = [];
+  online.role = isHost ? 'host' : 'guest';
+  online.on = true; online.inGame = true;
+  online.hostName = m.hostName; online.guestName = m.guestName;
+  online.oppName = isHost ? m.guestName : m.hostName;
+  online.myPw = isHost ? m.hp : m.gp;
+  online.oppPw = isHost ? m.gp : m.hp;
+  const hostSide = m.side;
+  player.side = isHost ? hostSide : 1 - hostSide;
+  ai.side = isHost ? 1 - hostSide : hostSide;
+  setsToWin = m.sets; fieldSetting = m.field; currentCourt = m.court; currentTime = m.time;
+  startMatch(false, m.special);
+  localPlayer = player;
+  online.starting = false;
+}
+function onClose() {
+  const c = online.conn, p = online.peer;
+  try { if (c && c.open) c.send({ t:'bye' }); } catch (e) {}
+  try { if (c) c.close(); } catch (e) {}
+  try { if (p) p.destroy(); } catch (e) {}
+  online.on = false; online.inGame = false; online.role = null; online.conn = null; online.peer = null;
+  online.guestName = ''; online.pendY = false; online.lastWinner = -1; online.lastPw = ''; online.pwTick = 0;
+  online.rin = { m:0, je:-1, ae:-1, be:-1, ce:-1, ye:-1, seq:0 };
+  online.seq = 0; online.pending = []; online.evq = []; online.snapBuf = [];
+  if (online.pingTimer) clearInterval(online.pingTimer); online.pingTimer = null; online.ping = 0;
+}
+function onLeave() { onClose(); onView('ov-choice'); onMsg(''); }
+
+document.getElementById('on1-arrow').addEventListener('click', () => onToggleTab('on1-tab'));
+document.getElementById('on2-arrow').addEventListener('click', () => onToggleTab('on2-tab'));
+document.getElementById('btn-create').addEventListener('click', onHostCreate);
+document.getElementById('btn-join').addEventListener('click', () => { onView('ov-join'); onMsg(''); });
+document.getElementById('btn-join-go').addEventListener('click', onJoin);
+document.getElementById('btn-back-join').addEventListener('click', () => onView('ov-choice'));
+document.getElementById('btn-start').addEventListener('click', onHostStart);
+document.getElementById('btn-leave').addEventListener('click', onLeave);
+
+
+// ---- v5: ping, janela adaptativa, interpolação, eventos de toque, correção com limiar
+function onWin() { return Math.max(6, Math.min(18, Math.round((online.ping || 0) / 16.7) + 4)); }   // frames; cresce com o ping
+function onInterpMs() { return Math.max(60, Math.min(250, (online.ping || 0) * 0.5 + 40)); }        // atraso de renderização do adversário e da bola
+function pingBadge() {
+  const b = document.getElementById('ping-badge');
+  if (!b) return;
+  if (!online.on) { b.style.display = 'none'; return; }
+  b.style.display = 'block';
+  if (Date.now() - online.lastSeen > 4000) { b.textContent = '⚠ conexão instável'; b.style.color = '#e94560'; return; }
+  const p = Math.round(online.ping);
+  b.textContent = 'ping ' + p + ' ms';
+  b.style.color = p < 100 ? '#2ecc71' : (p < 200 ? '#ffcc00' : '#e94560');
+}
+function onStartPing() {
+  if (online.pingTimer) clearInterval(online.pingTimer);
+  online.lastSeen = Date.now();
+  online.pingTimer = setInterval(() => {
+    const c = online.conn;
+    if (c && c.open) c.send({ t:'ping', ts: Date.now() });
+    pingBadge();
+  }, 1000);
+}
+function onPingMsg(m) {
+  if (m.t === 'ping') { if (online.conn && online.conn.open) online.conn.send({ t:'pong', ts: m.ts }); online.lastSeen = Date.now(); return true; }
+  if (m.t === 'pong') { const rtt = Date.now() - m.ts; online.ping = online.ping ? online.ping * 0.7 + rtt * 0.3 : rtt; online.lastSeen = Date.now(); pingBadge(); return true; }
+  return false;
+}
+// interpolação: o adversário e a bola são desenhados um pouco atrás, entre dois snapshots conhecidos
+function onInterpApply() {
+  const buf = online.snapBuf;
+  if (buf.length === 0) return;
+  const T = performance.now() - onInterpMs();
+  let a = buf[0], b = buf[0];
+  for (let i = 0; i < buf.length - 1; i++) {
+    if (buf[i].t <= T && buf[i + 1].t >= T) { a = buf[i]; b = buf[i + 1]; break; }
+    if (i === buf.length - 2) { a = b = buf[buf.length - 1]; }
+  }
+  const k = (b.t > a.t) ? Math.max(0, Math.min(1, (T - a.t) / (b.t - a.t))) : 0;
+  ai.x = a.ax + (b.ax - a.ax) * k; ai.y = a.ay + (b.ay - a.ay) * k;
+  ball.x = a.bx + (b.bx - a.bx) * k; ball.y = a.by + (b.by - a.by) * k;
+  while (buf.length > 2 && buf[1].t < T - 1000) buf.shift();
+}
+// eventos de toque do host, para o visitante ver partículas e tremor de câmera
+function onTouchFx(e) {
+  const col = { bump:'#ffffaa', lift:'#ffffaa', place:'#ffffaa', spike:'#ff8800', serve:'#ffdd88', bounce:'#cccccc' }[e.k] || '#ffffff';
+  spawnParticles(e.x, e.y, col, e.k === 'spike' ? 10 : 5, 2.5);
+  if (e.k === 'spike') { camera.shake = 6; camera.shakeMag = 2.5; }
+}
+// ============ START ============
+initBgSelector();
+showMenu();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
